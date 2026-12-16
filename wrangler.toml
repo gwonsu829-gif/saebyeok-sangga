@@ -1,0 +1,17 @@
+# 대표의 대나무숲 (창업자 익명 게시판). 배포: 이 폴더에서 `npx wrangler deploy`
+# 운영자 열쇠: `npx wrangler secret put ADMIN_KEY` (값은 운영자열쇠.txt, 저장소에 올리지 않음)
+name = "daepyo-forest"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+
+[[durable_objects.bindings]]
+name = "FOREST"
+class_name = "Forest"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Forest"]

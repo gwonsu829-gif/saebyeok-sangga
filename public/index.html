@@ -1,0 +1,737 @@
+<!doctype html>
+<html lang="ko">
+  <meta charset="utf-8" /><meta
+    name="viewport"
+    content="width=device-width,initial-scale=1"
+  /><title>새벽상가 · 창업자들의 익명 편지</title>
+  <meta name="description" content="다들 퇴근한 줄 알았는데, 옆 건물에도 불이 켜져 있다. 창업자들이 이름 없이 이야기를 남기는 곳.">
+  <meta name="theme-color" content="#101723">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ko_KR">
+  <meta property="og:site_name" content="새벽상가">
+  <meta property="og:title" content="새벽상가 · 창업자들의 익명 편지">
+  <meta property="og:description" content="다들 퇴근한 줄 알았는데, 옆 건물에도 불이 켜져 있다. 오늘, 끝내 못 한 말은요?">
+  <meta property="og:url" content="https://daepyo-forest.ugauga-village.workers.dev/">
+  <meta property="og:image" content="https://daepyo-forest.ugauga-village.workers.dev/night-share.jpg">
+  <meta property="og:image:width" content="1734">
+  <meta property="og:image:height" content="907">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:alt" content="밤늦도록 작업실 창문에 불이 켜진 새벽상가">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="새벽상가 · 창업자들의 익명 편지">
+  <meta name="twitter:description" content="다들 퇴근한 줄 알았는데, 옆 건물에도 불이 켜져 있다.">
+  <meta name="twitter:image" content="https://daepyo-forest.ugauga-village.workers.dev/night-share.jpg">
+  <link rel="canonical" href="https://daepyo-forest.ugauga-village.workers.dev/">
+  <link rel="preload" as="image" href="/windows.webp">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      color: #fff0d3;
+      background: radial-gradient(ellipse at 70% 40%, #202d44, #101723 75%);
+      font:
+        16px/1.65 "Malgun Gothic",
+        sans-serif;
+      word-break: keep-all;
+      letter-spacing: -0.025em;
+      min-height: 100dvh;
+    }
+    button,
+    textarea {
+      font: inherit;
+      color: inherit;
+      letter-spacing: inherit;
+    }
+    button {
+      cursor: pointer;
+      background: none;
+      padding: 0;
+      border: 0;
+      min-height: 44px;
+    }
+    button:focus-visible,
+    textarea:focus-visible {
+      outline: 3px solid #efae59;
+      outline-offset: 3px;
+    }
+    button:hover {
+      color: #ffb15c;
+    }
+    h1,
+    h2,
+    p {
+      margin: 0;
+    }
+    h1,
+    h2,
+    .serif,
+    blockquote {
+      font-family: Batang, "Noto Serif KR", serif;
+    }
+    main {
+      margin: auto;
+      width: min(94%, 1640px);
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    header,
+    footer,
+    .line {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    header {
+      padding: 20px 0;
+      border-bottom: 1px solid #b2b9cb36;
+    }
+    header b {
+      letter-spacing: 0.1em;
+      font-size: 15px;
+    }
+    header button,
+    footer button {
+      font-size: 14px;
+    }
+    time,
+    small,
+    .mono {
+      font:
+        13px/1.7 Consolas,
+        monospace;
+      letter-spacing: 0.06em;
+      color: #c2c8d3;
+    }
+    time:before {
+      content: "●";
+      color: #ffb857;
+      font-size: 11px;
+      margin-right: 9px;
+    }
+    footer {
+      color: #b7c1d2;
+      font-size: 13px;
+      padding: 16px 0;
+      border-top: 1px solid #b2b9cb36;
+    }
+    #street {
+      display: grid;
+      grid-template-columns: 30% 70%;
+      align-items: center;
+      padding: 32px 0;
+    }
+    aside {
+      padding: 8px 7% 8px 3%;
+    }
+    .gold {
+      color: #ffc16e;
+    }
+    h1 {
+      font-size: clamp(44px, 5.2vw, 96px);
+      font-weight: 500;
+      line-height: 1.24;
+      letter-spacing: -0.08em;
+      margin: 16px 0 20px;
+    }
+    aside > p {
+      font-size: clamp(15px, 1.28vw, 22px);
+      line-height: 1.8;
+      color: #d8dbe2;
+    }
+    #window {
+      position: relative;
+      isolation: isolate;
+      box-shadow: 0 25px 50px #02071350;
+    }
+    img {
+      display: block;
+      width: 100%;
+    }
+    .room {
+      position: absolute;
+      width: 27%;
+      height: 32%;
+      min-height: 0;
+      transition:
+        box-shadow 0.22s,
+        background 0.3s;
+    }
+    .room:hover,
+    .room.selected {
+      background: #ffb54512;
+      box-shadow:
+        0 0 22px #ffd47655,
+        inset 0 0 0 2px #ffd08f;
+    }
+    .room span {
+      position: absolute;
+      bottom: 5%;
+      right: 5%;
+      font:
+        14px/1.5 Consolas,
+        monospace;
+      background: #141720e8;
+      padding: 1px 8px;
+      color: #ffe6bd;
+    }
+    .room:last-child span {
+      color: #ffcc7a;
+      border: 1px solid #ffcb7f77;
+    }
+    .room.lit {
+      background: radial-gradient(
+        ellipse at 37% 52%,
+        #ffec9aee,
+        #ffae49aa 22%,
+        #ff802e55 48%,
+        #fd8a3822
+      );
+      mix-blend-mode: screen;
+      box-shadow: 0 0 36px #ffb74355;
+    }
+    .room.lit span {
+      background: #ffcc7a;
+      color: #211d19;
+    }
+    #peek {
+      border-top: 1px solid #ffdea540;
+      text-align: left;
+      margin: 36px 0 0;
+      padding: 18px 0 0;
+      width: 100%;
+    }
+    #peek strong {
+      display: block;
+      font-weight: 400;
+      font-size: clamp(17px, 1.4vw, 24px);
+      line-height: 1.6;
+      margin: 8px 0;
+      min-height: 3.3em;
+    }
+    #peek em {
+      font-size: 14px;
+      font-style: normal;
+      color: #ffca82;
+    }
+    dialog {
+      background: #f7eedb;
+      color: #2a2726;
+      border: 0;
+      width: min(92%, 485px);
+      max-height: 90dvh;
+      padding: 32px;
+      box-shadow: 0 16px 90px #0009;
+      transform: rotate(-0.35deg);
+      background-image: linear-gradient(
+        110deg,
+        #fff4,
+        transparent 60%,
+        #d7bda12e
+      );
+    }
+    dialog[open] {
+      animation: unfold 0.23s ease-out;
+    }
+    dialog::backdrop {
+      background: #060c19b8;
+      backdrop-filter: blur(4px);
+    }
+    @keyframes unfold {
+      from {
+        opacity: 0;
+        translate: 0 10px;
+      }
+    }
+    dialog button:hover {
+      color: #8b3c18;
+    }
+    dialog small {
+      color: #795537;
+    }
+    dialog .line:first-child {
+      border-bottom: 1px dashed #796c57;
+      padding-bottom: 8px;
+      margin-bottom: 20px;
+    }
+    dialog h2 {
+      font-size: 24px;
+      letter-spacing: -0.045em;
+    }
+    blockquote {
+      margin: 18px 0 25px;
+      white-space: pre-wrap;
+      font-size: 18px;
+      line-height: 1.9;
+      overflow-wrap: anywhere;
+    }
+    dialog p {
+      font-size: 14px;
+      color: #685544;
+      margin: 14px 0;
+    }
+    #close {
+      font-size: 25px;
+      min-width: 44px;
+    }
+    .action {
+      background: #253348;
+      color: #fff0d3;
+      padding: 8px 17px;
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .action:hover {
+      color: #ffbd73;
+    }
+    .action[aria-pressed="true"] {
+      background: #fac579;
+      color: #412715;
+    }
+    textarea {
+      border: none;
+      resize: vertical;
+      width: 100%;
+      padding: 0;
+      background: repeating-linear-gradient(
+        transparent 0 31px,
+        #87725140 31px 32px
+      );
+      line-height: 32px;
+      min-height: 160px;
+      margin: 18px 0 0;
+    }
+    #error {
+      color: #a1311c;
+    }
+    .choice {
+      display: block;
+      width: 100%;
+      text-align: left;
+      border-bottom: 1px dotted #957e65;
+      padding: 12px 0;
+    }
+    .choice:hover {
+      padding-left: 4px;
+    }
+    .choice span {
+      margin-right: 14px;
+      color: #915122;
+    }
+    dialog .line {
+      font-size: 14px;
+    }
+    #notice {
+      position: fixed;
+      bottom: 22px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 12px 16px;
+      background: #ffda9e;
+      color: #201e24;
+      width: max-content;
+      max-width: 90%;
+      z-index: 5;
+    }
+    @media (max-width: 840px) {
+      main {
+        width: 92%;
+      }
+      #street {
+        grid-template-columns: 100%;
+        padding: 20px 0 10px;
+      }
+      aside {
+        display: contents;
+      }
+      aside > .mono {
+        order: 0;
+      }
+      h1 {
+        font-size: clamp(43px, 10vw, 70px);
+        margin: 5px 0 12px;
+      }
+      aside > p {
+        line-height: 1.65;
+        margin-bottom: 21px;
+      }
+      aside > p br {
+        display: none;
+      }
+      #window {
+        margin: 0 -4.35%;
+      }
+      #peek {
+        order: 2;
+        margin: 12px 0 6px;
+        padding-top: 5px;
+        border: 0;
+      }
+      #peek strong {
+        min-height: 0;
+        font-size: 19px;
+        margin: 4px 0;
+      }
+      .room span {
+        font-size: 11px;
+        padding: 0 4px;
+      }
+      .room {
+        height: 32%;
+      }
+      header {
+        padding: 10px 0;
+      }
+      footer {
+        padding: 6px 0;
+        gap: 5px;
+        font-size: 11px;
+      }
+      header b,
+      header button,
+      footer button {
+        font-size: 13px;
+      }
+      time {
+        font-size: 12px;
+      }
+      dialog {
+        padding: 22px;
+      }
+      blockquote {
+        font-size: 17px;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * {
+        animation: none !important;
+        transition: none !important;
+      }
+    }
+    [hidden] {
+      display: none !important;
+    }
+    #route {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 6px;
+      padding-top: 12px;
+      border-top: 1px solid #8591a455;
+      margin-top: 14px;
+      color: #ffcb81;
+    }
+    #route button {
+      font-size: 14px;
+    }
+    button:disabled {
+      opacity: 0.36;
+      cursor: default;
+    }
+    #street {
+      padding: 16px 0 8px;
+    }
+    #peek {
+      margin-top: 20px;
+    }
+    #peek strong {
+      overflow-wrap: anywhere;
+    }
+    #street #window img {
+      pointer-events: none;
+    }
+    #street .vacant {
+      background: #071221e6;
+      box-shadow: none;
+      opacity: 1;
+    }
+    #street .vacant span {
+      color: #cad1da;
+    }
+    #catalog {
+      padding: 16px 0 30px;
+      flex: 1;
+      max-width: 940px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    #catalog h2 {
+      font-weight: 400;
+      font-size: clamp(28px, 4vw, 44px);
+    }
+    #search {
+      display: flex;
+      border-bottom: 1px solid #dca565;
+      gap: 6px;
+      margin-top: 10px;
+      align-items: center;
+    }
+    input,
+    select {
+      font: inherit;
+      background: none;
+      color: inherit;
+      border: 0;
+      padding: 10px 4px;
+      min-width: 0;
+      border-radius: 0;
+    }
+    select {
+      max-width: 35%;
+    }
+    option {
+      color: #201e24;
+    }
+    input {
+      flex: 1;
+      width: 100%;
+    }
+    input::placeholder {
+      color: #a6b2c8;
+    }
+    #search button {
+      flex: none;
+      color: #ffbe6c;
+      padding: 0 6px;
+    }
+    #results button {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 90px 1fr 100px;
+      text-align: left;
+      gap: 8px;
+      padding: 18px 0;
+      border-bottom: 1px solid #61708b65;
+      align-items: baseline;
+    }
+    #results span {
+      color: #ffc77c;
+      font-size: 14px;
+    }
+    #results b {
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      font-weight: 400;
+    }
+    #results small {
+      text-align: right;
+      font-size: 12px;
+    }
+    #status {
+      font-size: 14px;
+      color: #b8c6da;
+      padding: 14px 0;
+    }
+    #catalog nav {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 12px;
+    }
+    #content select {
+      max-width: 100%;
+      border: 1px solid #988275;
+      padding: 7px;
+    }
+    #content button {
+      min-height: 44px;
+    }
+    #content p {
+      overflow-wrap: anywhere;
+    }
+    #content .choice {
+      overflow-wrap: anywhere;
+    }
+    #content .line {
+      flex-wrap: wrap;
+    }
+    #content button:not(.action) {
+      text-decoration: underline;
+      text-underline-offset: 4px;
+    }
+    #content #error {
+      margin: 8px 0;
+    }
+    #content .quiet {
+      font-size: 13px;
+    }
+    #intro {
+      display: flex;
+      gap: 18px;
+    }
+    #return {
+      color: #ffca82;
+    }
+    #building {
+      font-size: 14px;
+    }
+    #note {
+      font-size: 13px;
+      text-align: center;
+      min-height: 22px;
+      color: #e5c393;
+    }
+    #note:empty {
+      display: none;
+    }
+    #note button {
+      text-decoration: underline;
+    }
+    @media (max-width: 840px) {
+      #route {
+        order: 1;
+        margin: 0;
+        border: none;
+        border-bottom: 1px solid #8591a455;
+        padding: 0;
+      }
+      #peek {
+        margin: 10px 0;
+      }
+      #street {
+        padding: 18px 0 8px;
+      }
+      aside > p {
+        margin-bottom: 15px;
+      }
+      #results button {
+        grid-template-columns: 62px 1fr 62px;
+        font-size: 14px;
+      }
+      #results small {
+        letter-spacing: 0;
+        font-size: 11px;
+      }
+      #search {
+        font-size: 14px;
+      }
+      #intro {
+        gap: 9px;
+      }
+      header b {
+        font-size: 12px;
+      }
+      time {
+        font-size: 11px;
+      }
+      footer button {
+        font-size: 12px;
+      }
+    }
+    #results b {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    #resume {
+      font-size: 13px;
+      color: #ffcc81;
+    }
+    #content .line.quiet {
+      gap: 8px;
+    }
+    #content .quiet button {
+      font-size: 13px;
+    }
+    #route button:focus-visible,
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 2px solid #ffbf68;
+      outline-offset: 3px;
+    }
+    @media (max-width: 365px) {
+      #intro {
+        gap: 6px;
+      }
+      #results button {
+        grid-template-columns: 48px 1fr 48px;
+      }
+    }</style
+  ><link rel="icon" href="/lantern.svg" /><link rel="stylesheet" href="/night.css" />
+  <main>
+    <header>
+      <b><img src="/lantern.svg" width="26" height="26" alt="">새벽상가</b><time id="clock"></time>
+      <div id="intro">
+        <button id="mine">내 글</button><button id="info">안내</button><button id="share" aria-label="새벽상가 홈 공유" title="새벽상가 홈 공유"><svg width="19" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V2m-5 5 5-5 5 5M5 11H3v10h18V11h-2"/></svg></button>
+      </div>
+    </header>
+    <section id="street">
+      <aside>
+        <div class="mono gold">창업자들의 익명 상가</div>
+        <h1>새벽상가</h1>
+        <p>
+          다들 퇴근한 줄 알았는데,<br />
+          옆 건물에도 불이 켜져 있다.
+        </p>
+        <button id="campaign">대표라서 못 한 말 <span>↗</span></button>
+        <button id="peek">
+          <small id="address" class="gold"></small
+          ><strong id="hint" class="serif"></strong><em id="read"></em>
+        </button>
+        <nav id="route" aria-label="상가 이동">
+          <button id="prev">← 이전</button
+          ><span id="building" aria-live="polite"></span
+          ><button id="nextBlock">다음 동 →</button>
+        </nav>
+      </aside>
+      <div id="window">
+        <img
+          src="/windows.webp" fetchpriority="high"
+          width="1586"
+          height="992"
+          style="height: auto"
+          alt="밤의 상가. 최근 이야기 다섯 편과 글쓰기 창문"
+        />
+      </div>
+    </section>
+    <section id="catalog" hidden>
+      <div class="line">
+        <h2>상가 기록실</h2>
+        <button id="return">상가로 돌아가기 ↗</button>
+      </div>
+      <button id="resume" hidden></button>
+      <form id="search">
+        <select id="topic" aria-label="주제">
+          <option value="">전체 주제</option></select
+        ><input
+          type="search"
+          id="query"
+          aria-label="내용 또는 #번호 검색"
+          placeholder="단어 또는 #번호"
+          maxlength="60"
+        /><button>찾기</button>
+      </form>
+      <div class="line">
+        <span id="status" role="status"></span
+        ><button id="reset">초기화</button>
+      </div>
+      <div id="results"></div>
+      <nav>
+        <button id="earlier">← 이전 쪽</button
+        ><button id="later">다음 쪽 →</button>
+      </nav>
+    </section>
+    <div id="note" role="status"></div>
+    <footer>
+      <button id="list">상가 기록실 ↗</button
+      ><button id="fresh">최신 글로</button
+      ><button id="write" class="gold">내 방 밝히기 ＋</button>
+    </footer>
+  </main>
+  <dialog id="paper" aria-labelledby="title">
+    <div class="line">
+      <small id="number"></small><button id="close" aria-label="닫기">×</button>
+    </div>
+    <h2 id="title"></h2>
+    <div id="content"></div>
+  </dialog>
+  <div id="notice" role="status" hidden></div>
+  <script type="module" src="/app.js"></script>
+</html>

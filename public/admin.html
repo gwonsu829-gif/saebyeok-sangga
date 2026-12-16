@@ -1,0 +1,173 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>운영자 · 대표의 대나무숲</title>
+    <style>
+      body {
+        font-family: -apple-system, "Malgun Gothic", sans-serif;
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 20px;
+        background: #0e1411;
+        color: #e9efe9;
+        line-height: 1.6;
+      }
+      input,
+      button {
+        font: inherit;
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 1px solid #26332c;
+        background: #161e1a;
+        color: inherit;
+      }
+      button {
+        cursor: pointer;
+      }
+      .p {
+        border: 1px solid #26332c;
+        border-radius: 12px;
+        padding: 12px;
+        margin: 10px 0;
+      }
+      .p.h {
+        opacity: 0.5;
+      }
+      .m {
+        font-size: 13px;
+        color: #9aa9a0;
+      }
+      .b {
+        white-space: pre-wrap;
+        margin: 6px 0;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>운영자 화면</h1>
+    <p class="m">
+      신고가 많은 글부터 보여요. 글쓴이 정보는 저장하지 않아서 여기에도 없어요.
+    </p>
+    <form id="f">
+      <label
+        >운영자 열쇠 <input id="k" type="password" autocomplete="off"
+      /></label>
+      <button>열기</button>
+    </form>
+    <nav hidden id="tools">
+      <select aria-label="관리 대상" id="filter">
+        <option value="reported">검토할 신고</option>
+        <option value="hidden">가려진 글</option>
+        <option value="all">전체 글</option>
+      </select>
+      <button id="prev">이전</button> <span id="page"></span>
+      <button id="next">다음</button> <button id="logout">잠그기</button>
+    </nav>
+    <div id="list" aria-live="polite"></div>
+    <script>
+      const k = document.getElementById("k"),
+        list = document.getElementById("list");
+      sessionStorage.removeItem("k");
+      let offset = 0,
+        seq = 0;
+      const $ = (id) => document.getElementById(id);
+      $("prev").onclick = () => {
+        offset = Math.max(0, offset - 50);
+        show();
+      };
+      $("next").onclick = () => {
+        offset += 50;
+        show();
+      };
+      $("filter").onchange = () => {
+        offset = 0;
+        show();
+      };
+      $("logout").onclick = () => {
+        seq++;
+        k.value = "";
+        list.replaceChildren();
+        $("tools").hidden = true;
+      };
+      async function call(path, body) {
+        const res = await fetch(path, {
+          method: body ? "POST" : "GET",
+          headers: {
+            "x-admin-key": k.value,
+            "content-type": "application/json",
+          },
+          body: body && JSON.stringify(body),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error);
+        return data;
+      }
+      async function show() {
+        const token = ++seq;
+        try {
+          const { posts, more } = await call(
+            "/api/admin/posts?offset=" +
+              offset +
+              "&filter=" +
+              $("filter").value,
+          );
+          if (token !== seq) return;
+          if (!posts.length && offset) {
+            offset -= 50;
+            return show();
+          }
+          $("tools").hidden = false;
+          $("prev").disabled = !offset;
+          $("next").disabled = !more;
+          $("page").textContent = 1 + offset / 50 + "쪽";
+          if (!posts.length) {
+            list.textContent = "해당하는 글이 없습니다.";
+            return;
+          }
+          list.replaceChildren(
+            ...posts.map((p) => {
+              const d = document.createElement("div");
+              d.className = "p" + (p.hidden ? " h" : "");
+              const m = document.createElement("div");
+              m.className = "m";
+              m.textContent =
+                `#${p.id} · ${p.topic} · ${new Date(p.created).toLocaleString("ko-KR")} · 나도 그래 ${p.metoo} · 신고 ${p.reports}` +
+                (p.hidden ? " · 가려짐" : "") +
+                (p.expires && p.expires <= Date.now() ? " · 공개 종료" : "");
+              const b = document.createElement("div");
+              b.className = "b";
+              b.textContent = p.body;
+              const btn = document.createElement("button");
+              btn.textContent = p.hidden ? "되살리기" : "가리기";
+              btn.onclick = async () => {
+                btn.disabled = true;
+                try {
+                  await call("/api/admin/hide", {
+                    id: p.id,
+                    hidden: !p.hidden,
+                  });
+                  if (token === seq) show();
+                } catch (e) {
+                  btn.textContent = e.message;
+                  btn.disabled = false;
+                }
+              };
+              d.append(m, b, btn);
+              return d;
+            }),
+          );
+        } catch (e) {
+          if (token === seq) list.textContent = e.message;
+        }
+      }
+      document.getElementById("f").onsubmit = (e) => {
+        e.preventDefault();
+        show();
+      };
+      if (k.value) show();
+    </script>
+  </body>
+</html>

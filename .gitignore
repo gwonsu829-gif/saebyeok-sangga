@@ -1,0 +1,6 @@
+운영자열쇠.txt
+.wrangler/
+node_modules/
+
+.dev.vars*
+.env*
