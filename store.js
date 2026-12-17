@@ -2,6 +2,7 @@
 // 저장소는 Durable Object 안의 SQLite 하나(따로 만들 DB 없음).
 
 import { checkPost, checkReply, TOPICS } from "./rules.js";
+import { polls, threshold } from "./public/polls.js";
 
 const json = (data, status = 200) =>
   new Response(JSON.stringify(data), {
@@ -68,6 +69,8 @@ export class Store {
       CREATE TABLE IF NOT EXISTS ownership(hash TEXT PRIMARY KEY, post INTEGER UNIQUE);
       CREATE TABLE IF NOT EXISTS deadlines(post_id INTEGER PRIMARY KEY,expires INTEGER NOT NULL);
       CREATE TABLE IF NOT EXISTS lights(post INTEGER, hash TEXT, PRIMARY KEY(post,hash));
+      CREATE TABLE IF NOT EXISTS ballots(post INTEGER, token TEXT, choice INTEGER NOT NULL, PRIMARY KEY(post,token));
+      CREATE INDEX IF NOT EXISTS ballot_totals ON ballots(post,choice);
       CREATE TABLE IF NOT EXISTS meta(k TEXT PRIMARY KEY, v TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS replies(
         id INTEGER PRIMARY KEY AUTOINCREMENT, post INTEGER NOT NULL, body TEXT NOT NULL,
@@ -191,7 +194,7 @@ export class Store {
       )
         return json({ error: "검색 조건을 확인해 주세요." }, 400);
       const select =
-        "SELECT id,body,topic,created,metoo,expires,verified,(SELECT COUNT(*) FROM replies r WHERE r.post=posts.id AND r.hidden=0) AS replies FROM posts LEFT JOIN deadlines ON post_id=id WHERE posts.hidden=0 AND (expires IS NULL OR expires>?)";
+        "SELECT id,body,topic,created,metoo,expires,verified,(SELECT COUNT(*) FROM replies r WHERE r.post=posts.id AND r.hidden=0) AS replies,(SELECT body FROM replies r WHERE r.post=posts.id AND r.hidden=0 ORDER BY r.id DESC LIMIT 1) AS last FROM posts LEFT JOIN deadlines ON post_id=id WHERE posts.hidden=0 AND (expires IS NULL OR expires>?)";
       if (id) {
         const post = this.sql
           .exec(select + " AND id=?", Date.now(), id)
@@ -339,6 +342,38 @@ export class Store {
         201,
       );
     }
+    const ballot = path.match(/^\/api\/posts\/(\d+)\/vote$/);
+    if (ballot && method === "POST") {
+      const post = Number(ballot[1]);
+      const data = await request.json().catch(() => null);
+      if (!validKey(data?.key)) return json({ error: "투표 키를 확인해 주세요." }, 400);
+      const token = await digest("vote/" + post + "/" + data.key);
+      const who = data.choice != null ? "vote:" + await this.who(request) : null;
+      const now = Date.now();
+      const row = this.sql.exec("SELECT body FROM posts LEFT JOIN deadlines ON post_id=id WHERE id=? AND verified=2 AND hidden=0 AND (expires IS NULL OR expires>?)", post, now).toArray()[0];
+      const poll = polls.get(row?.body);
+      if (!poll) return json({ error: "투표할 수 없는 질문이에요." }, 404);
+      const { choice } = data; // omitted = read, null = withdraw
+      if (choice != null && (!Number.isInteger(choice) || choice < 0 || choice >= poll.options.length))
+        return json({ error: "선택지를 확인해 주세요." }, 400);
+      const previous = this.sql.exec("SELECT choice FROM ballots WHERE post=? AND token=?", post, token).toArray()[0]?.choice ?? null;
+      if (choice !== undefined && previous !== choice) {
+        if (who && this.sql.exec("SELECT COUNT(*) AS n FROM rate WHERE who=? AND t>?", who, now - 3600e3).one().n >= 120)
+          return json({ error: "투표 요청이 많아요. 잠시 뒤 다시 시도해 주세요." }, 429);
+        this.storage.transactionSync(() => {
+          if (choice === null) this.sql.exec("DELETE FROM ballots WHERE post=? AND token=?", post, token);
+          else {
+            this.sql.exec("INSERT INTO rate(who,t) VALUES(?,?)", who, now);
+            this.sql.exec("INSERT OR REPLACE INTO ballots(post,token,choice) VALUES(?,?,?)", post, token, choice);
+          }
+        });
+      }
+      const mine = choice === undefined ? previous : choice;
+      const counts = poll.options.map(() => 0);
+      for (const r of this.sql.exec("SELECT choice, COUNT(*) AS n FROM ballots WHERE post=? GROUP BY choice", post).toArray()) counts[r.choice] = r.n;
+      const total = counts.reduce((a,b) => a+b, 0);
+      return json({ mine, total, counts: mine !== null && total >= threshold ? counts : null });
+    }
     // 답글. replies.own은 답 하나마다 새로 만든 삭제 키의 해시라서 같은 사람의 답끼리 이어지지 않는다.
     const rl = path.match(/^\/api\/posts\/(\d+)\/replies$/);
     if (rl) {
@@ -434,6 +469,7 @@ export class Store {
           this.sql.exec("DELETE FROM posts WHERE id=?", id);
           this.sql.exec("DELETE FROM deadlines WHERE post_id=?", id);
           this.sql.exec("DELETE FROM lights WHERE post=?", id);
+          this.sql.exec("DELETE FROM ballots WHERE post=?", id);
           this.sql.exec("DELETE FROM replies WHERE post=?", id);
           this.sql.exec("UPDATE ownership SET post=NULL WHERE post=?", id);
           this.sql.exec(

@@ -1,6 +1,7 @@
 // 새벽상가 화면. 핵심: 질문 하나를 읽고, 이름 없이 한 줄 답한다.
 // 쓰는 중인 글과 단서 확인 결과는 이 기기 밖으로 나가지 않는다(게시를 누를 때만 본문을 보낸다).
 import { clues, soften } from "./clues.js";
+import { polls, threshold } from "./polls.js";
 
 const $ = (s) => document.querySelector(s);
 const h = (tag, props = {}, ...kids) => {
@@ -82,6 +83,63 @@ const badgeOf = (v) =>
       ? h("span", { className: "badge", textContent: "✓ 사업자 확인", title: "국세청 사업자등록 확인을 거친 기기에서 썼어요. 어느 사업자인지는 저장하지 않아요." })
       : null;
 
+const pollOf = p => p.verified === 2 && polls.get(p.body);
+function ballotCard(p, poll, form) {
+  const name = "ballot:" + p.id;
+  const ta = form.querySelector("textarea");
+  const title = h("strong", { textContent: "익명 투표" });
+  const status = h("span", { role: "status", textContent: "하나를 누르면 바로 투표돼요" });
+  const note = h("div", { className: "ballotNote" });
+  const prompt = h("strong", { className: "follow", textContent: "투표 없이도 답할 수 있어요" });
+  const cancel = h("button", { textContent: "투표 취소", hidden: true, onclick: () => vote(null) });
+  const error = h("div", { role: "alert", className: "err" });
+  const buttons = poll.options.map((label, i) => h("button",
+    { className: "option", ariaPressed: "false", onclick: () => vote(i) },
+    h("i", { ariaHidden: "true" }), h("span", { textContent: label }), h("b")));
+  const card = h("div", { className: "ballot" },
+    h("div", { className: "ballotTop" }, title, status), ...buttons,
+    h("div", { className: "ballotFoot" }, note, cancel), error, prompt,
+    h("small", { textContent: "답은 누구나 읽을 수 있어요. 선택한 항목은 답에 표시되지 않아요." }));
+  note.textContent = threshold + "표부터 투표한 분께 결과를 보여드려요.";
+  let busy = false;
+  async function vote(choice) {
+    if (busy) return;
+    const key = box.get(name, null) || secret();
+    if (!box.set(name, key)) {
+      error.textContent = "투표하려면 브라우저 저장 기능을 허용해 주세요.";
+      return;
+    }
+    busy = true;
+    error.textContent = "";
+    card.setAttribute("aria-busy", "true");
+    try {
+      const { mine, total, counts } = await api("posts/" + p.id + "/vote", { key, choice });
+      const voted = mine != null;
+      title.textContent = voted ? "✓ 투표 완료" : "익명 투표";
+      status.textContent = (voted ? "총 " + total + "표" : "하나를 누르면 바로 투표돼요");
+      cancel.hidden = !voted;
+      note.textContent = counts ? "다른 항목을 누르면 바뀌어요." :
+        total < threshold ? threshold + "표부터 투표한 분께 결과를 보여드려요." : "투표하면 결과를 볼 수 있어요.";
+      buttons.forEach((b, i) => {
+        const percent = counts ? Math.round(100 * counts[i] / total) : 0;
+        b.setAttribute("aria-pressed", String(mine === i));
+        b.firstChild.style.width = percent + "%";
+        b.lastChild.textContent = counts ? counts[i] + "표 · " + percent + "%" : "";
+      });
+      prompt.textContent = voted ? poll.prompt + "  ·  선택 사항" : "투표 없이도 답할 수 있어요";
+      ta.placeholder = voted ? poll.hint : "이름 없이 한 줄 답하기";
+      if (choice === null) buttons[0].focus({ preventScroll: true });
+    } catch (e) {
+      error.textContent = e.message + " 선택지를 다시 눌러 주세요.";
+    } finally {
+      busy = false;
+      card.removeAttribute("aria-busy");
+    }
+  }
+  if (box.get(name, null)) vote();
+  return card;
+}
+
 /* ── 질문 카드 ─────────────────────────────── */
 async function show(p, fresh) {
   cur = p;
@@ -152,20 +210,23 @@ async function show(p, fresh) {
   };
   const ul = h("ul", { id: "replies" });
   const count = h("h3", { textContent: "답 불러오는 중…" });
+  const form = composer(p, ul, count);
+  const poll = pollOf(p);
   q.replaceChildren(
     h("div", { className: "meta" }, h("span", { className: "chip", textContent: p.topic }), badgeOf(p.verified), h("span", { textContent: ago(p.created) + (until(p) ? " · " + until(p) : "") })),
     h("p", { className: "question", textContent: p.body }),
-    h("div", { className: "acts" }, metoo, copy, act),
+    ...(poll ? [ballotCard(p, poll, form), form] : []),
+    h("div", { className: "acts" }, !poll && metoo, copy, act),
     count,
     ul,
-    composer(p, ul, count),
-    list.length > 1 ? h("button", { id: "next", className: "ghost wide", textContent: "다른 질문 보기 →", onclick: next }) : null,
+    ...(poll ? [] : [form]),
+    ...(list.length > 1 ? [h("button", { id: "next", className: "ghost wide", textContent: "다른 질문 보기 →", onclick: next })] : []),
   );
   if (fresh) toast("올렸어요. 답이 달리면 이 화면에서 볼 수 있어요.");
   renderList();
   try {
     const { replies } = await api("posts/" + p.id + "/replies");
-    if (cur !== p) return;
+    if (cur !== p || !ul.isConnected) return;
     for (const r of replies) ul.append(replyRow(r, p, ul, count));
     tally(p, ul, count);
   } catch (e) {
@@ -174,7 +235,7 @@ async function show(p, fresh) {
 }
 function tally(p, ul, count) {
   p.replies = ul.children.length;
-  count.textContent = p.replies ? "답 " + p.replies + "개" : "아직 답이 없어요. 첫 답을 남겨 보세요.";
+  count.textContent = p.replies ? "답 " + p.replies + "개" : pollOf(p) ? "한 줄 답이 모이면 여기에 보여요." : "아직 답이 없어요. 첫 답을 남겨 보세요.";
   renderList();
 }
 function replyRow(r, p, ul, count, isNew) {
@@ -228,6 +289,7 @@ function composer(p, ul, count) {
         tally(p, ul, count);
         ta.value = "";
         ta.oninput();
+        if (pollOf(p)) ul.lastChild.scrollIntoView({ block: "nearest" });
         key = secret();
         toast("답을 남겼어요. 내 답은 이 기기에서 언제든 지울 수 있어요.");
       } catch (e) {
@@ -299,7 +361,8 @@ function renderList() {
               },
             },
             h("b", { textContent: short(p.body, 90) }),
-            h("small", {}, p.topic + " · " + ago(p.created) + " · ", p.replies ? h("em", { textContent: "답 " + p.replies }) : "답 기다리는 중"),
+            p.last ? h("span", { className: "last", textContent: "└ " + short(p.last, 60) }) : null,
+            h("small", {},pollOf(p) ? h("em", { textContent: "익명 투표 · " }) : null, p.topic + " · " + ago(p.created) + " · ", p.replies ? h("em", { textContent: "답 " + p.replies }) : "답 기다리는 중"),
           );
           b.setAttribute("aria-current", p.id === cur?.id);
           return b;
@@ -318,6 +381,7 @@ function renderTopics() {
         renderTopics();
         try {
           await loadList();
+          if (list.length && !list.some((x) => x.id === cur?.id)) show(list[0]);
         } catch (e) {
           toast(e.message);
         }
@@ -532,6 +596,7 @@ $("#info").onclick = () =>
     "안내",
     ...[
       "가입 없는 공개 게시판이에요. 누구나 읽고, 이름 없이 묻고 답할 수 있어요.",
+      "투표는 질문별로 브라우저에 저장한 키로 바꾸거나 취소할 수 있어요. 데이터를 지우면 이 권한을 잃어요. 투표와 답에는 서로 다른 키를 써요. 투표 수는 실제 사람 수와 다를 수 있어요.",
       "글쓴이가 실제 대표인지는 확인하지 않아요. 익명을 지키기 위한 선택이에요. 원하는 분만 사업자 확인을 받을 수 있고, 그 글과 답에는 ‘사업자 확인’ 표시가 붙어요. 확인에 쓴 번호·이름·개업일은 저장하지 않아요.",
       "글과 답에는 누가 썼는지 가리키는 값을 저장하지 않아요. 도배와 중복 신고를 줄이려고 접속 주소로 만든 하루짜리 임시 표식만 써요. 그래도 글 속 단서로 누군지 알아볼 수는 있으니, 올리기 전 확인 화면을 꼭 봐 주세요.",
       "‘오늘의 질문’ 표시가 붙은 글은 대표가 아니라 운영자가 쓴 질문이에요. 그 밖의 글과 답은 운영자가 쓰지 않아요.",
@@ -550,7 +615,7 @@ $("#more").onclick = () => loadList(false).catch((e) => toast(e.message));
     renderTopics();
     await loadList();
     const id = Number(new URLSearchParams(location.search).get("p"));
-    let first = list[0] || null;
+    let first = list.find(p => pollOf(p) === polls.values().next().value) || list[0] || null;
     if (id)
       try {
         first = list.find((x) => x.id === id) || (await api("posts?id=" + id)).post;

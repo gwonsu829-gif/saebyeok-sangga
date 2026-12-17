@@ -100,6 +100,25 @@ h1 {
   color: var(--mute);
   font-size: 15px;
 }
+.promise {
+  display: grid;
+  gap: 2px;
+  border-left: 3px solid var(--amber);
+  padding-left: 12px;
+}
+.promise b {
+  color: var(--ink);
+  font-size: 18px;
+}
+#topics {
+  margin-bottom: 14px;
+}
+#list .last {
+  display: block;
+  color: #4a4d55;
+  font-size: 14px;
+  padding-left: 6px;
+}
 #demo {
   background: var(--soft);
   border-radius: 10px;
@@ -153,6 +172,65 @@ h1 {
   letter-spacing: -0.025em;
   margin: 14px 0 16px;
   white-space: pre-wrap;
+}
+.ballotTop, .ballotFoot, .option {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ballotTop, .ballotFoot, .ballot small {
+  font-size: 13px;
+  color: #62635e;
+  line-height: 1.5;
+}
+.ballotTop strong { color: var(--green); font-size: 14px; }
+.ballotFoot { min-height: 44px; }
+.ballotFoot button { flex: none; text-decoration: underline; }
+.option {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 14px;
+  margin-top: 8px;
+  border-radius: 13px;
+  background: white;
+  border: 1px solid #d6cfbf;
+  font-weight: 600;
+  text-align: left;
+}
+.option i {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: #eeeae0;
+  z-index: -1;
+}
+.option span::before {
+  content: "";
+  display: inline-grid;
+  place-items: center;
+  vertical-align: middle;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid #ada999;
+  margin-right: 9px;
+  font-size: 13px;
+}
+.option b { font-size: 13px; font-variant-numeric: tabular-nums; flex: none; }
+.option[aria-pressed=true] { background: #fff7e5; border-color: #af6707; }
+.option[aria-pressed=true] i { background: #ffe1a3; }
+.option[aria-pressed=true] span::before { content: "✓"; background: var(--ink); color: white; border-color: transparent; }
+.ballot[aria-busy=true] .option { cursor: progress; }
+.follow { display: block; padding: 16px 0 4px; border-top: 1px solid var(--line); }
+.ballot + #answer { border: 1px solid #c7bdab; }
+@media (hover:hover) { .option:hover { border-color: #af6707; } }
+@media (prefers-reduced-motion:no-preference) {
+  .option i { transition: width .45s var(--ease); }
+  .option:active { transform: scale(.99); }
 }
 .acts {
   display: flex;
@@ -531,6 +609,17 @@ mark {
   #body input,
   #body select {
     font-size: 16px;
+  }
+  /* 휴대폰: 답 칸을 화면 아래에 붙여 둔다(질문 카드 안에서만) */
+  form#answer {
+    position: sticky;
+    bottom: 10px;
+    z-index: 2;
+    box-shadow: 0 8px 24px -8px #5b4a2a66;
+  }
+  .ballot + form#answer {
+    position: static;
+    box-shadow: none;
   }
 }
 @media (prefers-reduced-motion: no-preference) {
