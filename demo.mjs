@@ -1,7 +1,10 @@
 import { fixture } from "./fixture.mjs";
 import { createServer } from "node:http";
 import { readFile } from "node:fs/promises";
-const { store } = fixture();
+import { polls } from "./public/polls.js";
+const { store, db } = fixture();
+for (const body of polls.keys())
+  db.prepare("INSERT INTO posts(body,topic,created,verified) VALUES(?,?,?,2)").run(body,"사람",Date.now());
 // 체험용: 국세청에 묻지 않는다. 가짜 번호 123-45-67890만 통과한다.
 store.env.nts = async (b) => b.b_no === "1234567890";
 const port = Number(process.env.DEMO_PORT || process.env.PORT || 8792);
@@ -9,6 +12,7 @@ const origin = "http://127.0.0.1:" + port;
 const files = {
   "/": "index.html",
   "/app.js": "app.js",
+  "/polls.js": "polls.js",
   "/pretendard.woff2": "pretendard.woff2",
   "/clues.js": "clues.js",
   "/style.css": "style.css",
