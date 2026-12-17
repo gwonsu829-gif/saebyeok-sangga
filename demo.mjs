@@ -11,6 +11,8 @@ const files = {
   "/app.js": "app.js",
   "/motion.js": "motion.js",
   "/motion.css": "motion.css",
+  "/ui.css": "ui.css",
+  "/pretendard.woff2": "pretendard.woff2",
   "/clues.js": "clues.js",
   "/night.css": "night.css",
   "/windows.webp": "windows.webp",
@@ -57,6 +59,8 @@ createServer(async (req, res) => {
       {
         "night.css": "text/css",
         "motion.css": "text/css",
+        "ui.css": "text/css",
+        "pretendard.woff2": "font/woff2",
         "lantern.svg": "image/svg+xml",
         "windows.webp": "image/webp",
         "night-share.jpg": "image/jpeg",

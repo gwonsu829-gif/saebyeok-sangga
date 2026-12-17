@@ -234,7 +234,7 @@ function peek(i) {
       ? prompt[1]
       : "오늘, 끝내 못 한 말은요?";
   $("read").textContent = p
-    ? "창문 열기 →"
+    ? "이 글 읽기 →"
     : prompt
       ? "이 질문에 답하기 →"
       : "자유롭게 쓰기 →";
@@ -282,11 +282,12 @@ function renderStreet() {
     );
   });
   $("building").textContent = street.rows.length
-    ? street.history.length + "동 · " + street.rows.length + "편"
-    : "빈 상가";
+    ? "최근 글 " + street.rows.length + "편 · " + street.history.length + "쪽"
+    : "아직 글이 없어요";
   $("prev").disabled = street.history.length === 1;
   $("nextBlock").disabled = !street.more;
   $("route").hidden = street.history.length === 1 && !street.more;
+  $("startRead").hidden = !street.rows.length;
   peek(0);
 }
 function renderArchive() {
@@ -335,7 +336,7 @@ async function load(
   view = v;
   $("street").hidden = v !== street;
   $("catalog").hidden = v !== archive;
-  $("list").textContent = v === archive ? "상가로 돌아가기" : "상가 기록실 ↗";
+  $("list").textContent = v === archive ? "← 처음 화면" : "전체 글 보기";
   const area = v === street ? $("street") : $("results");
   area.inert = true;
   if (v === archive) {
@@ -716,9 +717,9 @@ function write(review = false) {
   editing = true;
   if (!review) {
     panel(
-      "103호   /   새 이야기",
+      "새 글",
       question?.[1] || "오늘, 끝내 못 한 말은요?",
-      '<p>누구나 읽을 수 있어요. 이름과 회사명은 빼 주세요.</p><div class="options"><label>주제<select id="subject"></select></label><label>공개 기간<select id="hours"><option value="24">24시간</option><option value="168">7일</option><option value="0">직접 삭제할 때까지</option></select></label></div><textarea aria-label="내 이야기" maxlength="700" spellcheck="false" autocomplete="off" placeholder="문을 닫고 나서야…"></textarea><div id="proof" class="proof"></div><div id="error" role="alert"></div><div class="line"><span id="count"></span><button id="check" class="action">단서 확인하기 →</button></div>',
+      '<ol class="steps"><li class="on">1 쓰기</li><li class="">2 확인</li><li>3 게시</li></ol><p>누구나 읽을 수 있어요. 이름과 회사명은 빼 주세요.</p><textarea aria-label="내 이야기" maxlength="700" spellcheck="false" autocomplete="off" placeholder="문을 닫고 나서야 드는 생각을 그대로 써 보세요."></textarea><div class="options"><label>주제<select id="subject"></select></label><label>언제까지 보일까요<select id="hours"><option value="24">24시간</option><option value="168">7일</option><option value="0">내가 지울 때까지</option></select></label></div><div id="proof" class="proof"></div><div id="error" role="alert"></div><div class="line"><span id="count"></span><button id="check" class="action">다음 →</button></div><p class="tip">다음 화면에서 나를 알아볼 만한 표현이 있는지 같이 봐요. 아직 게시되지 않아요.</p>',
     );
     for (const t of cfg.topics) $("subject").add(new Option(t, t));
     $("subject").value = topic || (view === archive && archive.topic) || "기타";
@@ -762,9 +763,9 @@ function write(review = false) {
     return;
   }
   panel(
-    "공개 전 확인   /   " + topic,
+    "게시 전 확인 · " + topic,
     "알아볼 만한 단서는 없나요?",
-    '<blockquote></blockquote><section id="clues"></section><p><b id="duration"></b> · 기한이 지나면 공개만 끝나요. 내 글과 운영자 화면에는 남고, 복사본은 회수할 수 없어요. 이 브라우저의 데이터를 지우면 직접 삭제할 수 없어요.</p><div id="error" role="alert"></div><div class="line"><button id="back">다시 쓰기</button><button id="post" class="action">불 켜고 게시하기</button></div>',
+    '<ol class="steps"><li class="">1 쓰기</li><li class="on">2 확인</li><li>3 게시</li></ol><blockquote></blockquote><section id="clues"></section><p><b id="duration"></b> · 기한이 지나면 공개만 끝나요. 내 글과 운영자 화면에는 남고, 복사본은 회수할 수 없어요. 이 브라우저의 데이터를 지우면 직접 삭제할 수 없어요.</p><div id="error" role="alert"></div><div class="line"><button id="back">다시 쓰기</button><button id="post" class="action">불 켜고 게시하기</button></div>',
   );
   preview();
   $("back").onclick = () => write();
@@ -865,7 +866,7 @@ $("info").onclick = () =>
   panel(
     "새벽상가",
     "새벽상가 이용 안내",
-    "<p>물음표가 있는 창은 오늘의 질문이에요. 다른 창은 누르면 편지가 열려요. 다음 동으로 이동하거나 기록실에서 단어와 편지 번호를 검색해 보세요. 그림 속 인물은 실제 작성자나 접속 상태와 무관해요.</p><p>가입 없는 공개 게시판입니다. 글 속 단서로 작성자를 알아볼 수도 있어요. 도배와 중복 신고를 줄이기 위해 접속 주소에서 만든 임시 표식을 사용합니다.</p><p>신상 노출·비방·홍보는 신고해 주세요. 신고 세 건이 쌓이면 자동으로 가리고 운영자가 검토해요. 이 브라우저의 삭제 키로만 본인 글을 지울 수 있어요. 공용 기기에서는 다른 사람도 내 글을 볼 수 있고 삭제할 수 있어요.</p><p>공개 기간은 기본 24시간입니다. 기한이 지나도 글은 서버에 남으며 같은 브라우저의 내 글과 운영자 화면에서 확인할 수 있어요.</p><p>공유 버튼은 홈 주소만 보냅니다. 대표라서 못 한 말에서는 질문 링크만 공유할 수 있어요. 개별 글을 복사해 외부에 게시하지 말아 주세요.</p><p>글쓴이가 실제 대표인지는 확인하지 않아요. 익명을 지키기 위한 선택이에요. 원하는 분만 사업자 확인을 받을 수 있고, 그 글에는 ‘사업자 확인’ 표시가 붙어요. 확인에 쓴 번호·이름·개업일은 저장하지 않아요.</p><p>혼자 버티기 어려울 만큼 힘들 땐 자살예방 상담전화 <b>109</b>(24시간)로 전화해 주세요.</p>",
+    "<p>물음표가 있는 창은 오늘의 질문이에요. 다른 창은 누르면 편지가 열려요. ‘다른 글’로 넘기거나 ‘전체 글 보기’에서 단어나 #번호로 찾아보세요. 그림 속 인물은 실제 작성자나 접속 상태와 무관해요.</p><p>가입 없는 공개 게시판입니다. 글 속 단서로 작성자를 알아볼 수도 있어요. 도배와 중복 신고를 줄이기 위해 접속 주소에서 만든 임시 표식을 사용합니다.</p><p>신상 노출·비방·홍보는 신고해 주세요. 신고 세 건이 쌓이면 자동으로 가리고 운영자가 검토해요. 이 브라우저의 삭제 키로만 본인 글을 지울 수 있어요. 공용 기기에서는 다른 사람도 내 글을 볼 수 있고 삭제할 수 있어요.</p><p>공개 기간은 기본 24시간입니다. 기한이 지나도 글은 서버에 남으며 같은 브라우저의 내 글과 운영자 화면에서 확인할 수 있어요.</p><p>공유 버튼은 홈 주소만 보냅니다. 대표라서 못 한 말에서는 질문 링크만 공유할 수 있어요. 개별 글을 복사해 외부에 게시하지 말아 주세요.</p><p>글쓴이가 실제 대표인지는 확인하지 않아요. 익명을 지키기 위한 선택이에요. 원하는 분만 사업자 확인을 받을 수 있고, 그 글에는 ‘사업자 확인’ 표시가 붙어요. 확인에 쓴 번호·이름·개업일은 저장하지 않아요.</p><p>혼자 버티기 어려울 만큼 힘들 땐 자살예방 상담전화 <b>109</b>(24시간)로 전화해 주세요.</p>",
   );
 async function start() {
   try {
@@ -926,6 +927,8 @@ function campaign() {
   $("invite").onclick = () => share(true);
 }
 $("campaign").onclick = campaign;
+$("startRead").onclick = () => $("peek").click();
+$("startWrite").onclick = () => $("write").click();
 window.addEventListener("hashchange", () => {
   if (!paper.open && location.hash === "#letter") campaign();
 });

@@ -143,7 +143,7 @@ if (!calm) {
   // 편지는 누른 창에서 펼쳐진다
   let origin = null;
   document.addEventListener("pointerdown", (e) => {
-    const r = e.target.closest?.(".room, #peek, #write, #results button, #campaign");
+    const r = e.target.closest?.(".room, #peek, #write, #start button, #results button, #campaign");
     origin = r ? r.getBoundingClientRect() : null;
   }, true);
   const paper = $("paper");

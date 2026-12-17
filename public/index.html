@@ -654,7 +654,7 @@
         grid-template-columns: 48px 1fr 48px;
       }
     }</style
-  ><link rel="icon" href="/lantern.svg" /><link rel="stylesheet" href="/night.css" /><link rel="stylesheet" href="/motion.css" />
+  ><link rel="icon" href="/lantern.svg" /><link rel="stylesheet" href="/night.css" /><link rel="stylesheet" href="/motion.css" /><link rel="stylesheet" href="/ui.css" />
   <main>
     <header>
       <b><img src="/lantern.svg" width="26" height="26" alt="">새벽상가</b><time id="clock"></time>
@@ -664,12 +664,14 @@
     </header>
     <section id="street">
       <aside>
-        <div class="mono gold">창업자들의 익명 상가</div>
+        <div class="mono gold">대표들이 이름 없이 쓰는 곳</div>
         <h1>새벽상가</h1>
         <p>
           다들 퇴근한 줄 알았는데,<br />
           옆 건물에도 불이 켜져 있다.
         </p>
+        <div id="start"><button id="startRead">다른 대표 글 읽기</button><button id="startWrite">내 얘기 쓰기</button></div>
+        <p id="promise">가입도 이름도 없어요. 내 글은 이 기기에서 언제든 지울 수 있어요.</p>
         <button id="campaign">대표라서 못 한 말 <span>↗</span></button>
         <button id="peek">
           <small id="address" class="gold"></small
@@ -678,7 +680,7 @@
         <nav id="route" aria-label="상가 이동">
           <button id="prev">← 이전</button
           ><span id="building" aria-live="polite"></span
-          ><button id="nextBlock">다음 동 →</button>
+          ><button id="nextBlock">다른 글 →</button>
         </nav>
       </aside>
       <div id="window">
@@ -693,8 +695,8 @@
     </section>
     <section id="catalog" hidden>
       <div class="line">
-        <h2>상가 기록실</h2>
-        <button id="return">상가로 돌아가기 ↗</button>
+        <h2>전체 글</h2>
+        <button id="return">← 처음 화면</button>
       </div>
       <button id="resume" hidden></button>
       <form id="search">
@@ -704,7 +706,7 @@
           type="search"
           id="query"
           aria-label="내용 또는 #번호 검색"
-          placeholder="단어 또는 #번호"
+          placeholder="찾을 단어 (예: 월급)"
           maxlength="60"
         /><button>찾기</button>
       </form>
@@ -720,9 +722,9 @@
     </section>
     <div id="note" role="status"></div>
     <footer>
-      <button id="list">상가 기록실 ↗</button
+      <button id="list">전체 글 보기</button
       ><button id="fresh">최신 글로</button
-      ><button id="write" class="gold">내 방 밝히기 ＋</button>
+      ><button id="write" class="gold">익명으로 글쓰기 ＋</button>
     </footer>
   </main>
   <dialog id="paper" aria-labelledby="title">

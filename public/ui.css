@@ -1,0 +1,169 @@
+/* 글씨체와 정리: 맨 마지막에 읽힌다. 글씨체는 Pretendard(OFL), 자주 쓰는 한글만 담았다. */
+@font-face {
+  font-family: Pretendard;
+  src: url(/pretendard.woff2) format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+body,
+button,
+input,
+select,
+textarea {
+  font-family: Pretendard, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+}
+body {
+  letter-spacing: -0.012em;
+}
+h1,
+h2,
+.serif,
+blockquote {
+  font-family: "Noto Serif KR", "Nanum Myeongjo", AppleMyungjo, Batang, serif;
+}
+time,
+small,
+.mono,
+.room span {
+  font-family: Pretendard, "Malgun Gothic", sans-serif;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+/* 첫 화면: 할 일은 둘뿐 */
+#start {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 4px 0 10px;
+}
+#start button {
+  min-height: 52px;
+  padding: 0 20px;
+  border-radius: 8px;
+  font-size: 16px;
+  font-weight: 700;
+  border: 1px solid #ffd09966;
+  color: #ffe6bd;
+}
+#start #startWrite {
+  background: #ffd18c;
+  color: #181e2c;
+  border-color: transparent;
+}
+#start button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px #0006;
+}
+#promise {
+  color: #aab6c9;
+  font-size: 13px;
+  margin: 0 0 22px;
+}
+#campaign {
+  font-size: 14px;
+  opacity: 0.85;
+}
+footer #write {
+  animation: none;
+}
+/* 글쓰기 */
+.steps {
+  display: flex;
+  gap: 6px;
+  margin: 16px 0 14px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  color: #8a775c;
+}
+.steps li {
+  flex: 1;
+  border-top: 3px solid #d8c6a4;
+  padding-top: 6px;
+}
+.steps li.on {
+  border-color: #253348;
+  color: #253348;
+  font-weight: 700;
+}
+#content textarea {
+  background: #fffaf0;
+  border: 1px solid #cdb98f;
+  border-radius: 8px;
+  padding: 14px;
+  line-height: 1.8;
+  min-height: 190px;
+  margin-top: 4px;
+}
+#content textarea:focus {
+  outline: 2px solid #253348;
+  outline-offset: 1px;
+}
+#content .options {
+  margin-top: 14px;
+}
+#content .options select {
+  border-radius: 8px;
+}
+#content .action {
+  border-radius: 8px;
+  min-height: 46px;
+  padding: 0 20px;
+}
+#content .tip {
+  font-size: 13px;
+  margin: 6px 0 0;
+}
+/* 전체 글 */
+#catalog h2 {
+  font-size: clamp(26px, 3vw, 38px);
+}
+#search {
+  border: 1px solid #5d6c88;
+  border-radius: 10px;
+  background: #0d1524aa;
+  padding: 4px 6px 4px 12px;
+  margin-top: 16px;
+}
+#search:focus-within {
+  border-color: var(--gold);
+}
+#search button {
+  background: #ffd18c;
+  color: #181e2c;
+  border-radius: 7px;
+  padding: 0 16px;
+  font-weight: 700;
+  min-height: 38px;
+}
+#results button {
+  border-radius: 10px;
+  padding: 16px 12px;
+  border-bottom-color: #61708b40;
+}
+#results span {
+  justify-self: start;
+  border: 1px solid #ffc77c55;
+  border-radius: 99px;
+  padding: 1px 10px;
+  font-size: 13px;
+}
+#results b {
+  font-weight: 500;
+}
+@media (max-width: 840px) {
+  #start button {
+    flex: 1 1 140px;
+    padding: 0 10px;
+    font-size: 15px;
+  }
+  #results button {
+    grid-template-columns: 1fr auto;
+    gap: 6px 8px;
+  }
+  #results b {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: 16px;
+  }
+}
