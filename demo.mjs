@@ -9,6 +9,8 @@ const origin = "http://127.0.0.1:" + port;
 const files = {
   "/": "index.html",
   "/app.js": "app.js",
+  "/motion.js": "motion.js",
+  "/motion.css": "motion.css",
   "/clues.js": "clues.js",
   "/night.css": "night.css",
   "/windows.webp": "windows.webp",
@@ -54,6 +56,7 @@ createServer(async (req, res) => {
       "Content-Type",
       {
         "night.css": "text/css",
+        "motion.css": "text/css",
         "lantern.svg": "image/svg+xml",
         "windows.webp": "image/webp",
         "night-share.jpg": "image/jpeg",
