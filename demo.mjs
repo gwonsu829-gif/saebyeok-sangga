@@ -9,16 +9,11 @@ const origin = "http://127.0.0.1:" + port;
 const files = {
   "/": "index.html",
   "/app.js": "app.js",
-  "/motion.js": "motion.js",
-  "/motion.css": "motion.css",
-  "/ui.css": "ui.css",
   "/pretendard.woff2": "pretendard.woff2",
   "/clues.js": "clues.js",
-  "/night.css": "night.css",
-  "/windows.webp": "windows.webp",
+  "/style.css": "style.css",
   "/night-share.jpg": "night-share.jpg",
   "/lantern.svg": "lantern.svg",
-  "/afterhours.png": "afterhours.png",
 };
 createServer(async (req, res) => {
   try {
@@ -57,12 +52,9 @@ createServer(async (req, res) => {
     res.setHeader(
       "Content-Type",
       {
-        "night.css": "text/css",
-        "motion.css": "text/css",
-        "ui.css": "text/css",
+        "style.css": "text/css",
         "pretendard.woff2": "font/woff2",
         "lantern.svg": "image/svg+xml",
-        "windows.webp": "image/webp",
         "night-share.jpg": "image/jpeg",
       }[file] ||
         (file.endsWith("js")

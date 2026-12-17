@@ -22,3 +22,14 @@ export function checkPost(body, topic) {
   for (const [re, why] of BLOCK) if (re.test(text)) return why;
   return null;
 }
+
+export const REPLY_MAX = 200;
+/** 답글 규칙. 글과 같은 차단 무늬를 쓴다. */
+export function checkReply(body) {
+  if (typeof body !== "string") return "답을 확인해 주세요.";
+  const text = body.trim();
+  if (text.length < 2) return "2자 이상 써 주세요.";
+  if (text.length > REPLY_MAX) return REPLY_MAX + "자까지 쓸 수 있어요.";
+  for (const [re, why] of BLOCK) if (re.test(text)) return why;
+  return null;
+}

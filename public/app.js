@@ -1,974 +1,564 @@
+// 새벽상가 화면. 핵심: 질문 하나를 읽고, 이름 없이 한 줄 답한다.
+// 쓰는 중인 글과 단서 확인 결과는 이 기기 밖으로 나가지 않는다(게시를 누를 때만 본문을 보낸다).
 import { clues, soften } from "./clues.js";
-const $ = (id) => document.getElementById(id);
-let hours = 24,
-  original = null,
-  expiryTimer,
-  publicTimer;
-const expired = (p) => !!p.expires && p.expires <= Date.now();
-const period = (h) =>
-  h === 24 ? "24시간" : h === 168 ? "7일" : "직접 삭제할 때까지";
+
+const $ = (s) => document.querySelector(s);
+const h = (tag, props = {}, ...kids) => {
+  const n = Object.assign(document.createElement(tag), props);
+  n.append(...kids.filter((k) => k != null && k !== false));
+  return n;
+};
+const box = {
+  get(k, d) {
+    try {
+      return JSON.parse(localStorage.getItem(k)) ?? d;
+    } catch {
+      return d;
+    }
+  },
+  set(k, v) {
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+      return true;
+    } catch {
+      return false;
+    }
+  },
+};
+const secret = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+const short = (s, n = 70) => (s.length > n ? s.slice(0, n) + "…" : s);
+const ago = (t) => {
+  const m = Math.max(0, Math.round((Date.now() - t) / 60000));
+  return m < 1 ? "방금" : m < 60 ? m + "분 전" : m < 1440 ? Math.floor(m / 60) + "시간 전" : Math.floor(m / 1440) + "일 전";
+};
 const until = (p) =>
   p.expires
-    ? expired(p)
-      ? "공개 종료"
-      : new Date(p.expires).toLocaleString("ko-KR", {
-          month: "short",
-          day: "numeric",
-          hour: "2-digit",
-          minute: "2-digit",
-        }) + "까지 공개"
-    : "직접 삭제할 때까지 공개";
-const paper = $("paper"),
-  content = $("content");
-let cfg,
-  seq = 0,
-  current = 0,
-  editing = false,
-  pending = false,
-  reader = 0,
-  timer;
-const street = { size: 5, history: [0], rows: [], more: false },
-  archive = { size: 20, history: [0], rows: [], more: false, q: "", topic: "" };
-let view = street;
-const hidden = new Set(read(sessionStorageSafe(), "hidden", []));
-// 사업자 확인 표식(선택). 회사 정보가 없는 임의 문자열이다.
-const pass = () => read(keep(), "pass", "");
-let badge = true;
-function verify() {
-  panel("사업자 확인   /   선택", "등록증 내용으로 한 번만 확인해요", "<p>원할 때만 해요. 확인하지 않아도 똑같이 쓰고 읽을 수 있어요.</p><div class=\"verify\"><label>사업자등록번호<input id=\"bno\" inputmode=\"numeric\" autocomplete=\"off\" maxlength=\"12\" placeholder=\"숫자 10자리\"></label><label>대표자 이름<input id=\"pnm\" autocomplete=\"off\" maxlength=\"30\" placeholder=\"등록증에 적힌 이름\"></label><label>개업일<input id=\"sdt\" inputmode=\"numeric\" autocomplete=\"off\" maxlength=\"10\" placeholder=\"예: 20230315\"></label></div><p><b>저장하지 않아요.</b> 세 가지는 국세청 확인에만 쓰고 바로 버려요. 맞으면 이 브라우저에 30일짜리 표식만 남고, 표식에는 회사 정보가 없어요. 글에는 ‘사업자 확인’ 표시만 붙어요.</p><p>한계도 있어요. 등록증 내용을 아는 사람이면 대표가 아니어도 통과할 수 있어요.</p><div id=\"error\" role=\"alert\"></div><div class=\"line\"><button id=\"back\">돌아가기</button><button id=\"ask\" class=\"action\">확인하기</button></div>");
-  $("back").onclick = () => write();
-  $("ask").onclick = async () => {
-    $("ask").disabled = true;
-    $("error").textContent = "국세청에 확인하는 중…";
-    try {
-      const r = await api("verify", { b_no: $("bno").value, p_nm: $("pnm").value, start_dt: $("sdt").value });
-      if (!save(keep(), "pass", r.pass)) throw Error("브라우저 저장을 허용해 주세요.");
-      badge = true;
-      write();
-      toast("확인됐어요. 입력한 내용은 저장하지 않았어요.");
-    } catch (e) {
-      $("error").textContent = e.message;
-      $("ask").disabled = false;
-    }
-  };
-}
-function sessionStorageSafe() {
-  try {
-    return sessionStorage;
-  } catch {
-    return null;
-  }
-}
-function keep() {
-  try {
-    return localStorage;
-  } catch {
-    return null;
-  }
-}
-function read(storage, key, fallback) {
-  try {
-    return JSON.parse(storage.getItem(key)) ?? fallback;
-  } catch {
-    return fallback;
-  }
-}
-function save(storage, key, val) {
-  try {
-    storage.setItem(key, JSON.stringify(val));
-    return true;
-  } catch {
-    return false;
-  }
-}
-const myKeys = () => read(keep(), "rooms", []);
-const secret = () =>
-  Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) =>
-    b.toString(16).padStart(2, "0"),
-  ).join("");
-const short = (body, n = 30) => {
-  const chars = Array.from(body.replace(/\s+/g, " "));
-  return chars.slice(0, n).join("") + (chars.length > n ? "…" : "");
-};
-function clock() {
-  $("clock").textContent = new Date().toLocaleTimeString("ko-KR", {
-    hour12: false,
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
-clock();
-setInterval(clock, 30000);
-function toast(t) {
-  $("notice").textContent = t;
-  $("notice").hidden = false;
-  clearTimeout(timer);
-  timer = setTimeout(() => ($("notice").hidden = true), 3300);
-}
-function el(tag, text) {
-  const e = document.createElement(tag);
-  e.textContent = text;
-  return e;
-}
-function panel(num, title, html) {
-  clearTimeout(expiryTimer);
-  const switching = paper.open;
-  reader++;
-  $("number").textContent = num;
-  $("title").textContent = title;
-  content.innerHTML = html;
-  if (!paper.open) paper.showModal();
-  if (switching)
-    animate(
-      content,
-      [
-        { opacity: 0.25, transform: "translateX(8px)" },
-        { opacity: 1, transform: "none" },
-      ],
-      170,
-    );
-  paper.scrollTop = 0;
-  $("close").focus({ preventScroll: true });
-}
-function dismiss() {
-  if (pending) return;
-  if (editing && draft.trim() && !confirm("작성하던 글을 버릴까요?")) return;
-  if (location.hash === "#letter")
-    history.replaceState(null, "", location.pathname);
-  reader++;
-  editing = false;
-  draft = "";
-  original = null;
-  hours = 24;
-  clearTimeout(expiryTimer);
-  question = null;
-  topic = "";
-  attempt = null;
-  paper.close();
-  content.replaceChildren();
-}
-$("close").onclick = dismiss;
-paper.oncancel = (e) => {
-  e.preventDefault();
-  dismiss();
-};
+    ? new Date(p.expires).toLocaleString("ko-KR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "까지 공개"
+    : "";
+const NOTE =
+  "이 기기에서 일부 표현만 찾아요. 처음 보는 문장으로 재 보니 단서 10개 중 4개는 놓쳤어요. 회사·투자사·플랫폼 이름, 드문 업종, 우리 회사만 겪은 사건은 직접 봐 주세요.";
+
 async function api(path, data) {
-  const options =
-    data === undefined
-      ? {}
-      : {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(data),
-        };
-  let res, body;
+  let res;
   try {
-    const ctrl = new AbortController(),
-      timeout = setTimeout(() => ctrl.abort(), 12000);
-    try {
-      res = await fetch("/api/" + path, { ...options, signal: ctrl.signal });
-      body = await res.json();
-    } finally {
-      clearTimeout(timeout);
-    }
+    res = await fetch("/api/" + path, data ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) } : undefined);
   } catch {
-    throw Error("연결을 확인한 뒤 다시 시도해 주세요.");
+    throw Error("연결이 끊겼어요. 잠시 뒤 다시 해 주세요.");
   }
-  if (!res.ok)
-    throw Object.assign(Error(body.error || "다시 시도해 주세요."), {
-      status: res.status,
-    });
-  return body;
+  const obj = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(Error(obj.error || "잠시 뒤 다시 해 주세요."), { status: res.status });
+  return obj;
 }
-const prompts = [
-  ["돈", "내 월급을 뒤로 미룬 날, 집에 가며 무슨 생각을 했나요?"],
-  ["사람", "팀 앞에서 괜찮다고 말한 뒤, 혼자 남아 하고 싶었던 말은요?"],
-  ["고객", "아직도 떠오르는 첫 손님의 한마디가 있나요?"],
-  ["번아웃", "마지막으로 일 생각 없이 쉬었던 날은 언제였나요?"],
-  ["가족", "가게 문을 조금 일찍 닫으면 누구와 저녁을 먹고 싶나요?"],
-  ["그만둘까", "그만둘까 하던 날, 다시 문을 열게 한 건 뭐였나요?"],
-  ["투자", "투자자 앞에서 꺼내지 못한 진짜 고민은요?"],
-];
-let question = null;
-const today = (i) =>
-  prompts[
-    (Math.floor((Date.now() + 32400000) / 86400000) + i) % prompts.length
-  ];
-function animate(node, frames, duration = 220, delay = 0) {
-  if (!node?.animate || matchMedia("(prefers-reduced-motion: reduce)").matches)
-    return;
-  node.animate(frames, {
-    duration,
-    delay,
-    easing: "cubic-bezier(.21,.74,.2,1)",
-  });
+let toastTimer;
+function toast(t) {
+  $("#toast").textContent = t;
+  $("#toast").hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => ($("#toast").hidden = true), 3200);
 }
-const rooms = ["201", "202", "203", "101", "102", "103"].map((num, i) => {
-  const b = el("button", "");
-  b.className = "room";
-  b.style.left = [6, 36.7, 67.4][i % 3] + "%";
-  b.style.top = i < 3 ? "10%" : "50%";
-  b.append(el("span", i === 5 ? "＋ 글쓰기" : num));
-  b.disabled = true;
-  b.onpointerenter = (e) => {
-    if (e.pointerType === "mouse" && !b.disabled) peek(i);
-  };
-  b.onfocus = () => peek(i);
-  b.onclick = () => openSlot(i);
-  $("window").append(b);
-  return b;
-});
-function peek(i) {
-  const p = street.rows[i];
-  const prompt = !p && i !== 5 ? today(i) : null;
-  current = i;
-  rooms.forEach((b, k) => b.classList.toggle("selected", i === k));
-  $("address").textContent = p
-    ? p.topic + "   /   편지 " + p.id
-    : prompt
-      ? "오늘의 질문   /   " + prompt[0]
-      : "103호   /   새 이야기";
-  $("hint").textContent = p
-    ? short(p.body, 32)
-    : prompt
-      ? prompt[1]
-      : "오늘, 끝내 못 한 말은요?";
-  $("read").textContent = p
-    ? "이 글 읽기 →"
-    : prompt
-      ? "이 질문에 답하기 →"
-      : "자유롭게 쓰기 →";
-  animate(
-    $("hint"),
-    [
-      { opacity: 0.45, transform: "translateY(3px)" },
-      { opacity: 1, transform: "none" },
-    ],
-    160,
-  );
-}
-function openSlot(i) {
-  if (i === 5) return write();
-  if (street.rows[i]) return show(street.rows[i], street);
-  question = today(i);
-  topic = question[0];
-  write();
-}
-$("peek").onclick = () => openSlot(current);
-function renderStreet() {
-  rooms.forEach((b, i) => {
-    const p = street.rows[i];
-    b.disabled = false;
-    b.classList.toggle("question", !p && i !== 5);
-    b.setAttribute(
-      "aria-label",
-      p
-        ? p.topic + " · " + short(p.body)
-        : i === 5
-          ? "이야기 쓰기"
-          : "오늘의 질문 · " + today(i)[1],
-    );
-    b.classList.toggle("lit", i === 5 && myKeys().some((k) => k.id));
-    if (i < 5) b.firstChild.textContent = p ? p.topic : today(i)[0] + " ?";
-    animate(
-      b,
-      [
-        { backgroundColor: "rgba(5,14,31,.55)" },
-        { backgroundColor: "rgba(255,184,85,.18)" },
-        { backgroundColor: "transparent" },
-      ],
-      440,
-      i * 42,
-    );
-  });
-  $("building").textContent = street.rows.length
-    ? "최근 글 " + street.rows.length + "편 · " + street.history.length + "쪽"
-    : "아직 글이 없어요";
-  $("prev").disabled = street.history.length === 1;
-  $("nextBlock").disabled = !street.more;
-  $("route").hidden = street.history.length === 1 && !street.more;
-  $("startRead").hidden = !street.rows.length;
-  peek(0);
-}
-function renderArchive() {
-  $("results").replaceChildren();
-  $("status").textContent = archive.rows.length
-    ? archive.history.length + "쪽 · " + archive.rows.length + "편 · 최신순"
-    : "일치하는 글이 없어요.";
-  for (const p of archive.rows) {
-    const b = el("button", "");
-    b.append(
-      el("span", p.topic),
-      el("b", short(p.body, 90)),
-      el("small", (p.verified ? "사업자 확인 · " : "") + "#" + p.id),
-    );
-    b.onclick = () => show(p, archive);
-    $("results").append(b);
-    if ($("results").childElementCount <= 6)
-      animate(
-        b,
-        [
-          { opacity: 0, transform: "translateY(4px)" },
-          { opacity: 1, transform: "none" },
-        ],
-        185,
-        18 * $("results").childElementCount,
-      );
-  }
-  $("earlier").disabled = archive.history.length === 1;
-  $("later").disabled = !archive.more;
-}
-function note(t = "", fn = null) {
-  $("note").textContent = t;
-  if (fn) {
-    const b = el("button", "다시 시도");
-    b.onclick = fn;
-    $("note").append(" ", b);
-  }
-}
-async function load(
-  v,
-  history = v.history,
-  query = { topic: v.topic, q: v.q },
-  scroll = false,
-) {
-  const token = ++seq;
-  view = v;
-  $("street").hidden = v !== street;
-  $("catalog").hidden = v !== archive;
-  $("list").textContent = v === archive ? "← 처음 화면" : "전체 글 보기";
-  const area = v === street ? $("street") : $("results");
-  area.inert = true;
-  if (v === archive) {
-    $("status").textContent = "기록을 찾는 중…";
-    $("earlier").disabled = $("later").disabled = true;
-  }
-  note();
-  let before = history.at(-1),
-    rows = [],
-    more = true;
-  try {
-    // 신고로 건너뛴 자리는 다음 글로 채우고, 한 번에 필요한 만큼만 받는다.
-    while (rows.length < v.size && more) {
-      const r = await api("find", {
-        ...query,
-        before,
-        limit: v.size - rows.length,
-      });
-      if (token !== seq) return false;
-      rows.push(...r.posts.filter((p) => !hidden.has(p.id)));
-      more = r.more;
-      before = r.posts.at(-1)?.id;
-    }
-    if (!rows.length && history.length > 1)
-      return load(v, history.slice(0, -1), query, scroll);
-    if (v === archive) {
-      $("query").value = query.q;
-      $("topic").value = query.topic;
-    }
-    Object.assign(v, { history, rows, more, ...query });
-    clearTimeout(publicTimer);
-    const ends = rows.map((p) => p.expires).filter(Boolean);
-    if (ends.length)
-      publicTimer = setTimeout(
-        () => {
-          if (view !== v) return;
-          v.rows = v.rows.filter((p) => !expired(p));
-          if (v === street) renderStreet();
-          else renderArchive();
-          load(v);
-        },
-        Math.max(1000, Math.min(...ends) - Date.now() + 100),
-      );
-    if (v === street) renderStreet();
-    else renderArchive();
-    if (scroll && v === archive) window.scrollTo(0, 0);
-    if (cfg.demo) note("테스트 전용 · 가상 글 5,000편 포함");
-    else if (v === street && rows.length < 5)
-      note(
-        rows.length
-          ? "물음표가 있는 창은 오늘의 질문이에요."
-          : "아직 올라온 글이 없어요. 창문을 골라 첫 이야기를 남겨 보세요.",
-      );
-    return true;
-  } catch (e) {
-    if (token === seq) {
-      if (v === archive) {
-        $("results").replaceChildren();
-        $("status").textContent = "기록을 가져오지 못했어요.";
-      }
-      note(e.message, () => load(v, history, query, scroll));
-    }
-    return false;
-  } finally {
-    if (token === seq) {
-      $("street").inert = false;
-      $("results").inert = false;
-    }
-  }
-}
-async function move(v, step) {
-  const h = v.history;
-  if ((step > 0 && !v.more) || (step < 0 && h.length === 1)) return false;
-  return load(
-    v,
-    step > 0 ? [...h, v.rows.at(-1).id] : h.slice(0, -1),
-    undefined,
-    true,
-  );
-}
-$("prev").onclick = () => move(street, -1);
-$("nextBlock").onclick = () => move(street, 1);
-$("earlier").onclick = () => move(archive, -1);
-$("later").onclick = () => move(archive, 1);
-$("return").onclick = () => load(street);
-$("list").onclick = () => load(view === street ? archive : street);
-$("fresh").onclick = () => load(street, [0]);
-function updateMark() {
-  const id = read(keep(), "bookmark", null);
-  $("resume").hidden = !id;
-  $("resume").textContent = "책갈피  ·  편지 #" + id + "부터 이어 읽기 →";
-}
-updateMark();
-async function jump(id) {
-  if (!Number.isSafeInteger(id) || id < 1 || id >= Number.MAX_SAFE_INTEGER)
-    return note("편지 번호를 확인해 주세요.");
-  $("topic").value = $("query").value = "";
-  if (await load(archive, [id + 1], { topic: "", q: "" }, true)) {
-    if (archive.rows[0]?.id === id) show(archive.rows[0], archive);
-    else note("이 글은 찾을 수 없어요. 이전 글을 표시합니다.");
-  }
-}
-$("resume").onclick = () => jump(read(keep(), "bookmark", null));
-function search() {
-  const q = $("query").value.trim();
-  if (/^#\d+$/.test(q)) return jump(Number(q.slice(1)));
-  load(archive, [0], { topic: $("topic").value, q }, true);
-}
-$("search").onsubmit = (e) => {
-  e.preventDefault();
-  search();
+
+// 이 기기에만 있는 것: 내 글·내 답의 삭제 키, 공감용 키, 사업자 확인 표식, 내가 가린 글
+const rooms = () => box.get("rooms", []); // [{key,id}]
+const answers = () => box.get("answers", []); // [{key,id,post}]
+const lamp = () => box.get("lamp") || (box.set("lamp", secret()), box.get("lamp"));
+const pass = () => {
+  const p = box.get("pass", "");
+  return typeof p === "string" && Number(p.split(".")[0]) > Date.now() ? p : "";
 };
-$("topic").onchange = search;
-$("reset").onclick = () => {
-  $("query").value = $("topic").value = "";
-  search();
-};
-function show(p, v, key) {
-  const mine = key || myKeys().find((k) => k.id === p.id)?.key;
-  if (expired(p) && !mine) {
-    dismiss();
-    load(view);
-    toast("이 편지의 공개 기간이 끝났어요.");
-    return;
-  }
-  panel(
-    "편지 " + p.id + "   /   " + p.topic,
-    p.hidden ? "가려진 글" : p.topic + " 이야기",
-    '<blockquote></blockquote><div class="line"><button id="respond" class="action"></button><button id="next">다음 이야기 →</button></div><div class="line quiet"><button id="flag"></button><button id="backList">돌아가기</button></div><p id="error" role="status"></p>',
-  );
-  content.querySelector("blockquote").textContent = p.body;
-  const deadline = el("p", until(p));
-  deadline.className = "deadline";
-  if (p.verified) {
-    const v = el("span", "사업자 확인");
-    v.className = "verified";
-    v.title = "국세청 사업자등록 확인을 거친 브라우저에서 쓴 글이에요. 어느 사업자인지는 저장하지 않아요.";
-    deadline.append(" · ", v);
-  }
-  content.prepend(deadline);
-  if (p.expires && !expired(p))
-    expiryTimer = setTimeout(
-      () => {
-        if (mine) deadline.textContent = "공개 종료";
-        else {
-          dismiss();
-          load(view);
-          toast("이 편지의 공개 기간이 끝났어요.");
-        }
-      },
-      p.expires - Date.now() + 25,
-    );
-  $("backList").onclick = dismiss;
-  const token = reader,
-    err = $("error"),
-    react = $("respond"),
-    next = $("next"),
-    flag = $("flag");
-  const mark = el("button", "");
-  function paintMark() {
-    mark.textContent =
-      read(keep(), "bookmark", null) === p.id ? "책갈피 빼기" : "책갈피 꽂기";
-  }
-  paintMark();
-  flag.after(mark);
-  mark.onclick = () => {
-    const value = read(keep(), "bookmark", null) === p.id ? null : p.id;
-    if (!save(keep(), "bookmark", value)) {
-      err.textContent = "브라우저 저장을 허용해 주세요.";
-      return;
-    }
-    paintMark();
-    updateMark();
-    err.textContent = value
-      ? "이 브라우저의 기록실에 편지 번호를 저장했어요."
-      : "책갈피를 뺐어요.";
-  };
-  const loc = "light:" + p.id;
-  function paint(on) {
-    react.setAttribute("aria-pressed", on);
-    react.textContent = on ? "불빛을 보냈어요 ✦" : "나도 깨어 있어요 ✧";
-  }
-  paint(!!read(keep(), loc, null));
-  react.hidden = !!mine;
-  react.onclick = async () => {
-    const on = react.getAttribute("aria-pressed") !== "true",
-      k = read(keep(), loc, null) || secret();
-    if (!save(keep(), loc, k)) {
-      err.textContent = "브라우저 저장 설정을 확인해 주세요.";
-      return;
-    }
-    paint(on);
-    react.disabled = true;
-    try {
-      await api("posts/" + p.id + "/metoo", { key: k, on });
-      if (on)
-        animate(
-          react,
-          [
-            { transform: "scale(.96)" },
-            { transform: "scale(1.035)", boxShadow: "0 0 22px #e8a33299" },
-            { transform: "none", boxShadow: "none" },
-          ],
-          360,
-        );
-      if (!on) keep().removeItem(loc);
-    } catch (e) {
-      if (on) keep()?.removeItem(loc);
-      paint(!on);
-      err.textContent = e.message;
-    } finally {
-      react.disabled = false;
-    }
-  };
-  const i = v?.rows.findIndex((x) => x.id === p.id) ?? -1;
-  next.hidden = i < 0 || (!v.more && i === v.rows.length - 1);
-  next.onclick = async () => {
-    if (v.rows[i + 1]) return show(v.rows[i + 1], v);
-    next.disabled = true;
-    const ok = await move(v, 1);
-    if (token !== reader) return;
-    if (ok && v.rows[0] && v.rows[0].id < p.id) show(v.rows[0], v);
-    else {
-      err.textContent = ok
-        ? "마지막 이야기예요."
-        : "잠시 후 다시 시도해 주세요.";
-      next.disabled = false;
-    }
-  };
-  flag.textContent = mine ? "내 글 지우기" : "신고하고 가리기";
-  flag.onclick = async () => {
-    if (
-      !confirm(
-        mine
-          ? "공개 목록에서 삭제할까요? 이미 복사된 글은 남을 수 있어요."
-          : "신상 노출·광고·비방을 신고할까요? 현재 탭에서 이 글을 가려요.",
-      )
-    )
-      return;
-    flag.disabled = true;
-    pending = true;
-    try {
-      await api(
-        "posts/" + p.id + (mine ? "/delete" : "/report"),
-        mine ? { key: mine } : {},
-      );
-      if (mine)
-        save(
-          keep(),
-          "rooms",
-          myKeys().filter((k) => k.key !== mine),
-        );
-      else {
-        hidden.add(p.id);
-        save(sessionStorageSafe(), "hidden", [...hidden]);
-      }
-      if (read(keep(), "bookmark", null) === p.id) {
-        save(keep(), "bookmark", null);
-        updateMark();
-      }
-      pending = false;
-      dismiss();
-      history.replaceState(null, "", "/");
-      await load(view);
-      toast(mine ? "글을 삭제했어요." : "신고를 접수했어요.");
-    } catch (e) {
-      err.textContent = e.message;
-      flag.disabled = false;
-    } finally {
-      pending = false;
-    }
-  };
-}
-let draft = "",
+const gone = new Set(box.get("gone", []));
+
+let cfg,
+  list = [],
+  more = false,
   topic = "",
-  attempt;
-function preview() {
-  const body = draft.trim(),
-    hits = clues(body),
-    quote = content.querySelector("blockquote");
-  let offset = 0;
-  for (const h of hits) {
-    quote.append(body.slice(offset, h.start), el("mark", h.from));
-    offset = h.end;
-  }
-  quote.append(body.slice(offset));
-  const box = $("clues");
-  box.append(
-    el(
-      "b",
-      hits.length
-        ? "다시 볼 표현 " + hits.length + "곳"
-        : "이름과 사건을 한 번 더 확인해 주세요.",
-    ),
-  );
-  box.append(
-    el(
-      "p",
-      "이 기기에서 일부 표현만 찾아요. 처음 보는 문장으로 재 보니 단서 10개 중 4개는 놓쳤어요. 회사·투자사·플랫폼 이름, 드문 업종, 우리 회사만 겪은 사건은 직접 봐 주세요. 직원이나 투자자가 읽어도 나인 줄 모를까요?",
-    ),
-  );
-  for (const h of hits) {
-    const btn = el(
-      "button",
-      h.label + "  ·  " + h.from + " → " + (h.to || "지우기"),
+  cur = null,
+  badge = true;
+
+const badgeOf = (v) =>
+  v === 2
+    ? h("span", { className: "badge op", textContent: "운영자 질문" })
+    : v === 1
+      ? h("span", { className: "badge", textContent: "✓ 사업자 확인", title: "국세청 사업자등록 확인을 거친 기기에서 썼어요. 어느 사업자인지는 저장하지 않아요." })
+      : null;
+
+/* ── 질문 카드 ─────────────────────────────── */
+async function show(p, fresh) {
+  cur = p;
+  history.replaceState(null, "", p ? "/?p=" + p.id : "/");
+  const q = $("#q");
+  q.classList.remove("swap");
+  void q.offsetWidth;
+  q.classList.add("swap");
+  if (!p) {
+    q.replaceChildren(
+      h("p", { className: "question", textContent: "아직 질문이 없어요." }),
+      h("p", { className: "empty", textContent: "대표로 일하면서 남에게 못 물어본 걸 처음으로 남겨 보세요." }),
     );
-    btn.type = "button";
-    btn.className = "rewrite";
-    btn.onclick = () => {
-      original ??= draft;
-      draft = soften(body, [h]);
-      write(true);
-    };
-    box.append(btn);
+    renderList();
+    return;
   }
-  if (original !== null) {
-    const undo = el("button", "처음 쓴 글로 되돌리기");
-    undo.onclick = () => {
-      draft = original;
-      original = null;
-      write(true);
-    };
-    box.append(undo);
-  }
-  $("duration").textContent = period(hours) + " 공개";
-  if (!hours)
-    $("duration").nextSibling.textContent =
-      " · 누구나 읽고 복사할 수 있어요. 이 브라우저에만 삭제 키가 남고, 데이터를 지우면 직접 삭제할 수 없어요.";
-}
-async function related(post) {
-  const token = reader,
-    own = new Set(myKeys().map((k) => k.id));
+  const mine = rooms().find((k) => k.id === p.id);
+  const lit = box.get("lit", []).includes(p.id);
+  const metoo = h("button", { id: "metoo", textContent: "나도 그래요 " + (p.metoo || "") });
+  metoo.setAttribute("aria-pressed", lit);
+  metoo.onclick = async () => {
+    const on = metoo.getAttribute("aria-pressed") !== "true";
+    metoo.setAttribute("aria-pressed", on);
+    p.metoo = Math.max(0, (p.metoo || 0) + (on ? 1 : -1));
+    metoo.textContent = "나도 그래요 " + (p.metoo || "");
+    box.set("lit", on ? [...box.get("lit", []), p.id] : box.get("lit", []).filter((i) => i !== p.id));
+    try {
+      await api("posts/" + p.id + "/metoo", { key: lamp(), on });
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+  const copy = h("button", { textContent: "링크 복사" });
+  copy.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(location.origin + "/?p=" + p.id);
+      toast("이 질문의 주소를 복사했어요.");
+    } catch {
+      toast("복사하지 못했어요. 주소창의 주소를 복사해 주세요.");
+    }
+  };
+  const act = mine ? h("button", { textContent: "내 글 지우기" }) : h("button", { textContent: "신고" });
+  act.onclick = async () => {
+    if (mine) {
+      if (!confirm("이 글과 달린 답을 모두 지울까요? 되돌릴 수 없어요.")) return;
+      try {
+        await api("posts/" + p.id + "/delete", { key: mine.key });
+        box.set("rooms", rooms().filter((k) => k.id !== p.id));
+        toast("지웠어요.");
+        await loadList();
+        show(list[0] || null);
+      } catch (e) {
+        toast(e.message);
+      }
+    } else {
+      if (!confirm("신상 노출·비방·홍보인가요? 신고하면 이 기기에서는 바로 가려져요.")) return;
+      try {
+        await api("posts/" + p.id + "/report", {});
+      } catch (e) {
+        return toast(e.message);
+      }
+      gone.add(p.id);
+      box.set("gone", [...gone]);
+      list = list.filter((x) => x.id !== p.id);
+      toast("신고했어요. 3건이 쌓이면 모두에게 가려져요.");
+      show(list[0] || null);
+    }
+  };
+  const ul = h("ul", { id: "replies" });
+  const count = h("h3", { textContent: "답 불러오는 중…" });
+  q.replaceChildren(
+    h("div", { className: "meta" }, h("span", { className: "chip", textContent: p.topic }), badgeOf(p.verified), h("span", { textContent: ago(p.created) + (until(p) ? " · " + until(p) : "") })),
+    h("p", { className: "question", textContent: p.body }),
+    h("div", { className: "acts" }, metoo, copy, act),
+    count,
+    ul,
+    composer(p, ul, count),
+    list.length > 1 ? h("button", { id: "next", className: "ghost wide", textContent: "다른 질문 보기 →", onclick: next }) : null,
+  );
+  if (fresh) toast("올렸어요. 답이 달리면 이 화면에서 볼 수 있어요.");
+  renderList();
   try {
-    const { posts } = await api("find", { topic: post.topic, limit: 20 });
-    if (reader !== token || !paper.open) return;
-    const others = posts
-      .filter(
-        (p) =>
-          p.id !== post.id &&
-          !own.has(p.id) &&
-          !hidden.has(p.id) &&
-          !expired(p),
-      )
-      .slice(0, 3);
-    if (!others.length) return;
-    const section = el("section", "");
-    section.className = "related";
-    section.append(el("b", "같은 주제의 다른 편지"));
-    for (const item of others) {
-      const btn = el("button", short(item.body, 44) + "  ↗");
-      btn.className = "choice";
-      btn.onclick = async () => {
+    const { replies } = await api("posts/" + p.id + "/replies");
+    if (cur !== p) return;
+    for (const r of replies) ul.append(replyRow(r, p, ul, count));
+    tally(p, ul, count);
+  } catch (e) {
+    count.textContent = e.message;
+  }
+}
+function tally(p, ul, count) {
+  p.replies = ul.children.length;
+  count.textContent = p.replies ? "답 " + p.replies + "개" : "아직 답이 없어요. 첫 답을 남겨 보세요.";
+  renderList();
+}
+function replyRow(r, p, ul, count, isNew) {
+  const own = answers().find((a) => a.id === r.id);
+  const b = h("button", { textContent: own ? "지우기" : "신고" });
+  const li = h("li", { className: (own ? "mine " : "") + (isNew ? "new" : "") }, h("p", { textContent: r.body }), h("div", { className: "meta" }, badgeOf(r.verified), h("span", { textContent: ago(r.created) }), b));
+  b.onclick = async () => {
+    if (!confirm(own ? "이 답을 지울까요?" : "이 답을 신고할까요? 이 기기에서는 바로 가려져요.")) return;
+    try {
+      await api("replies/" + r.id + (own ? "/delete" : "/report"), own ? { key: own.key } : {});
+      if (own) box.set("answers", answers().filter((a) => a.id !== r.id));
+      li.remove();
+      tally(p, ul, count);
+      toast(own ? "지웠어요." : "신고했어요.");
+    } catch (e) {
+      toast(e.message);
+    }
+  };
+  return li;
+}
+function composer(p, ul, count) {
+  const ta = h("textarea", { rows: 2, maxLength: 200, placeholder: "이름 없이 한 줄 답하기", ariaLabel: "답" });
+  const n = h("span", { textContent: "0 / 200" });
+  const send = h("button", { className: "primary", textContent: "답 남기기", disabled: true });
+  const warn = h("div", { className: "warn", hidden: true });
+  const err = h("p", { className: "err", role: "alert" });
+  const proof = cfg.verify && pass() ? h("label", { className: "check" }, h("input", { type: "checkbox", checked: badge, onchange: (e) => (badge = e.target.checked) }), "‘사업자 확인’ 표시 붙이기") : null;
+  let key = secret(),
+    busy = false;
+  ta.oninput = () => {
+    n.textContent = ta.value.trim().length + " / 200";
+    send.disabled = ta.value.trim().length < 2;
+    warn.hidden = true;
+    err.textContent = "";
+    ta.style.height = "auto";
+    ta.style.height = ta.scrollHeight + "px";
+  };
+  async function post() {
+    if (busy) return;
+    const body = ta.value.trim();
+    busy = send.disabled = true;
+    send.textContent = "보내는 중…";
+    // 삭제 키를 먼저 저장한다. 저장이 안 되면 지울 방법이 없으니 보내지 않는다.
+    if (!box.set("answers", [{ key, post: p.id }, ...answers().filter((a) => a.key !== key)])) {
+      err.textContent = "삭제 키를 저장할 수 없어 올리지 않았어요.";
+    } else
+      try {
+        const { reply } = await api("posts/" + p.id + "/replies", { body, key, ...(proof && badge && pass() ? { pass: pass() } : {}) });
+        box.set("answers", answers().map((a) => (a.key === key ? { ...a, id: reply.id } : a)));
+        ul.append(replyRow(reply, p, ul, count, true));
+        tally(p, ul, count);
+        ta.value = "";
+        ta.oninput();
+        key = secret();
+        toast("답을 남겼어요. 내 답은 이 기기에서 언제든 지울 수 있어요.");
+      } catch (e) {
+        if (e.status && e.status < 500) box.set("answers", answers().filter((a) => a.key !== key));
+        err.textContent = e.message;
+      }
+    busy = false;
+    send.textContent = "답 남기기";
+    send.disabled = ta.value.trim().length < 2;
+  }
+  const form = h("form", { id: "answer" }, ta, h("div", { className: "row" }, n, send), proof, warn, err);
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const body = ta.value.trim();
+    if (body.length < 2) return;
+    const hits = clues(body);
+    if (!hits.length || !warn.hidden) return post();
+    warn.replaceChildren(
+      h("b", { textContent: "나를 알아볼 만한 표현이 보여요: " + hits.map((x) => x.from.trim()).join(", ") }),
+      "직원이나 투자자가 읽어도 나인 줄 모를까요?",
+      h(
+        "div",
+        { className: "row" },
+        h("button", {
+          type: "button",
+          className: "ghost",
+          textContent: "흐리게 바꾸기",
+          onclick: () => {
+            ta.value = soften(body, hits);
+            ta.oninput();
+            ta.focus();
+          },
+        }),
+        h("button", { type: "button", className: "link", textContent: "그대로 올리기", onclick: post }),
+      ),
+    );
+    warn.hidden = false;
+  };
+  ta.onkeydown = (e) => {
+    if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) form.requestSubmit();
+  };
+  return form;
+}
+function next() {
+  const i = list.findIndex((x) => x.id === cur?.id);
+  show(list[(i + 1) % list.length]);
+  $("#q").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" });
+}
+
+/* ── 다른 질문 목록 ─────────────────────────── */
+async function loadList(reset = true) {
+  const before = reset ? 0 : list.at(-1)?.id || 0;
+  const r = await api("find", { topic, limit: 20, ...(before ? { before } : {}) });
+  const rows = r.posts.filter((p) => !gone.has(p.id));
+  list = reset ? rows : [...list, ...rows];
+  more = r.more;
+  renderList();
+}
+function renderList() {
+  $("#list").replaceChildren(
+    ...(list.length
+      ? list.map((p) => {
+          const b = h(
+            "button",
+            {
+              onclick: () => {
+                show(p);
+                if (innerWidth < 820) $("#q").scrollIntoView({ block: "start" });
+              },
+            },
+            h("b", { textContent: short(p.body, 90) }),
+            h("small", {}, p.topic + " · " + ago(p.created) + " · ", p.replies ? h("em", { textContent: "답 " + p.replies }) : "답 기다리는 중"),
+          );
+          b.setAttribute("aria-current", p.id === cur?.id);
+          return b;
+        })
+      : [h("p", { className: "empty", textContent: topic ? "이 주제에는 아직 질문이 없어요." : "아직 질문이 없어요." })]),
+  );
+  $("#more").hidden = !more;
+}
+function renderTopics() {
+  $("#topics").replaceChildren(
+    ...["", ...cfg.topics].map((t) => {
+      const b = h("button", { className: "chip", textContent: t || "전체" });
+      b.setAttribute("aria-pressed", t === topic);
+      b.onclick = async () => {
+        topic = t;
+        renderTopics();
         try {
-          const result = await api("posts?id=" + item.id);
-          if (reader === token) show(result.post, null);
-        } catch {
-          btn.textContent = "지금은 볼 수 없는 편지예요.";
-          btn.disabled = true;
+          await loadList();
+        } catch (e) {
+          toast(e.message);
         }
       };
-      section.append(btn);
-      if (item.expires)
-        setTimeout(
-          () => {
-            btn.remove();
-            if (!section.querySelector("button")) section.remove();
-          },
-          Math.max(0, item.expires - Date.now() + 25),
-        );
-    }
-    content.append(section);
-  } catch {
-    /* Recommendations must never make a successful post look like a failure. */
-  }
-}
-function write(review = false) {
-  if (!cfg) return;
-  editing = true;
-  if (!review) {
-    panel(
-      "새 글",
-      question?.[1] || "오늘, 끝내 못 한 말은요?",
-      '<ol class="steps"><li class="on">1 쓰기</li><li class="">2 확인</li><li>3 게시</li></ol><p>누구나 읽을 수 있어요. 이름과 회사명은 빼 주세요.</p><textarea aria-label="내 이야기" maxlength="700" spellcheck="false" autocomplete="off" placeholder="문을 닫고 나서야 드는 생각을 그대로 써 보세요."></textarea><div class="options"><label>주제<select id="subject"></select></label><label>언제까지 보일까요<select id="hours"><option value="24">24시간</option><option value="168">7일</option><option value="0">내가 지울 때까지</option></select></label></div><div id="proof" class="proof"></div><div id="error" role="alert"></div><div class="line"><span id="count"></span><button id="check" class="action">다음 →</button></div><p class="tip">다음 화면에서 나를 알아볼 만한 표현이 있는지 같이 봐요. 아직 게시되지 않아요.</p>',
-    );
-    for (const t of cfg.topics) $("subject").add(new Option(t, t));
-    $("subject").value = topic || (view === archive && archive.topic) || "기타";
-    $("hours").value = String(hours);
-    const t = content.querySelector("textarea");
-    t.value = draft;
-    t.oninput = () => {
-      draft = t.value;
-      $("count").textContent = draft.trim().length + " / 700";
-      $("error").textContent = "";
-    };
-    t.oninput();
-    if (cfg.verify) {
-      if (pass()) {
-        const l = el("label", " ‘사업자 확인’ 표시를 붙여서 게시"),
-          c = el("input", "");
-        c.type = "checkbox";
-        c.checked = badge;
-        c.onchange = () => (badge = c.checked);
-        l.prepend(c);
-        $("proof").append(l);
-      } else {
-        const b = el("button", "사업자 확인 받기 (선택) →");
-        b.type = "button";
-        b.onclick = verify;
-        $("proof").append(b);
-      }
-    }
-    if (!matchMedia("(pointer:coarse)").matches) t.focus();
-    $("check").onclick = () => {
-      if (draft.trim().length < 10) {
-        $("error").textContent = "10자 이상 써 주세요.";
-        t.focus();
-        return;
-      }
-      topic = $("subject").value;
-      hours = Number($("hours").value);
-      original = null;
-      write(true);
-    };
-    return;
-  }
-  panel(
-    "게시 전 확인 · " + topic,
-    "알아볼 만한 단서는 없나요?",
-    '<ol class="steps"><li class="">1 쓰기</li><li class="on">2 확인</li><li>3 게시</li></ol><blockquote></blockquote><section id="clues"></section><p><b id="duration"></b> · 기한이 지나면 공개만 끝나요. 내 글과 운영자 화면에는 남고, 복사본은 회수할 수 없어요. 이 브라우저의 데이터를 지우면 직접 삭제할 수 없어요.</p><div id="error" role="alert"></div><div class="line"><button id="back">다시 쓰기</button><button id="post" class="action">불 켜고 게시하기</button></div>',
+      return b;
+    }),
   );
-  preview();
-  $("back").onclick = () => write();
-  $("post").onclick = async () => {
-    if (pending) return;
-    const body = draft.trim(),
-      sig = JSON.stringify([topic, body, hours]);
-    if (body.length < 10 || body.length > 700) {
-      $("error").textContent = "글을 10~700자로 조정해 주세요.";
-      return;
-    }
+}
+
+/* ── 창(물어보기 · 내 글 · 안내 · 사업자 확인) ─── */
+const sheet = $("#sheet");
+function open(title, ...kids) {
+  $("#sheetTitle").textContent = title;
+  $("#body").replaceChildren(...kids.filter((k) => k != null && k !== false));
+  if (!sheet.open) sheet.showModal();
+}
+$("#close").onclick = () => sheet.close();
+sheet.onclick = (e) => e.target === sheet && sheet.close();
+const steps = (n) => h("ol", { className: "steps" }, ...["1 쓰기", "2 확인", "3 게시"].map((t, i) => h("li", { className: i + 1 === n ? "on" : "", textContent: t })));
+
+let draft = "",
+  atopic = "기타",
+  hours = 24,
+  attempt = null;
+function ask() {
+  const ta = h("textarea", { maxLength: 700, placeholder: "남에게 못 물어본 것, 못 한 말을 그대로 써 보세요.", ariaLabel: "내 질문", value: draft });
+  const n = h("span", { textContent: draft.trim().length + " / 700" });
+  const err = h("p", { className: "err", role: "alert" });
+  ta.oninput = () => {
+    draft = ta.value;
+    n.textContent = draft.trim().length + " / 700";
+    err.textContent = "";
+  };
+  const sub = h("select", { onchange: (e) => (atopic = e.target.value) }, ...cfg.topics.map((t) => h("option", { textContent: t, selected: t === atopic })));
+  const hr = h("select", { onchange: (e) => (hours = Number(e.target.value)) }, ...[[24, "24시간"], [168, "7일"], [0, "내가 지울 때까지"]].map(([v, t]) => h("option", { value: v, textContent: t, selected: v === hours })));
+  const proof = !cfg.verify
+    ? null
+    : pass()
+      ? h("label", { className: "check" }, h("input", { type: "checkbox", checked: badge, onchange: (e) => (badge = e.target.checked) }), "‘사업자 확인’ 표시 붙이기")
+      : h("button", { className: "link", textContent: "사업자 확인 받기 (선택)", onclick: verify });
+  open(
+    "나도 물어보기",
+    steps(1),
+    h("p", { textContent: "누구나 읽을 수 있어요. 이름과 회사명은 빼 주세요." }),
+    ta,
+    h("div", { className: "fields" }, h("label", {}, "주제", sub), h("label", {}, "언제까지 보일까요", hr)),
+    proof,
+    err,
+    h(
+      "div",
+      { className: "row" },
+      n,
+      h("button", {
+        className: "primary",
+        textContent: "다음 →",
+        onclick: () => {
+          if (draft.trim().length < 10) return (err.textContent = "10자 이상 써 주세요.");
+          review();
+        },
+      }),
+    ),
+    h("p", { textContent: "다음 화면에서 나를 알아볼 만한 표현이 있는지 같이 봐요. 아직 게시되지 않아요." }),
+  );
+  if (!matchMedia("(pointer:coarse)").matches) ta.focus();
+}
+function review() {
+  const body = draft.trim(),
+    hits = clues(body);
+  const view = h("div", { className: "preview" });
+  let at = 0;
+  for (const x of hits) {
+    view.append(body.slice(at, x.start), h("mark", { textContent: body.slice(x.start, x.end) }));
+    at = x.end;
+  }
+  view.append(body.slice(at));
+  const err = h("p", { className: "err", role: "alert" });
+  const send = h("button", { className: "primary", textContent: "게시하기" });
+  const back = h("button", { className: "link", textContent: "다시 쓰기", onclick: ask });
+  send.onclick = async () => {
+    const sig = JSON.stringify([atopic, body, hours]);
     if (attempt?.sig !== sig) attempt = { sig, key: secret() };
     const key = attempt.key;
-    const keys = myKeys().filter((k) => k.key !== key);
-    if (!save(keep(), "rooms", [{ key }, ...keys])) {
-      $("error").textContent = "삭제 키를 저장할 수 없어 등록하지 않았어요.";
-      return;
-    }
-    pending = true;
-    $("post").disabled = $("back").disabled = true;
-    $("post").textContent = "보내는 중…";
+    if (!box.set("rooms", [{ key }, ...rooms().filter((k) => k.key !== key)])) return (err.textContent = "삭제 키를 저장할 수 없어 올리지 않았어요.");
+    send.disabled = back.disabled = true;
+    send.textContent = "보내는 중…";
     try {
-      const { post } = await api("posts", {
-        body,
-        topic,
-        key,
-        hours,
-        ...(cfg.verify && badge && pass() ? { pass: pass() } : {}),
-      });
-      save(keep(), "rooms", [
-        { key, id: post.id },
-        ...myKeys().filter((k) => k.key !== key),
-      ]);
+      const { post } = await api("posts", { body, topic: atopic, key, hours, ...(cfg.verify && badge && pass() ? { pass: pass() } : {}) });
+      box.set("rooms", [{ key, id: post.id }, ...rooms().filter((k) => k.key !== key)]);
       draft = "";
-      topic = "";
       attempt = null;
-      editing = false;
-      pending = false;
-      dismiss();
-      await load(street, [0]);
-      show(post, null, key);
-      $("number").textContent = "불을 켰어요 · 내 글 #" + post.id;
-      related(post);
+      sheet.close();
+      topic = "";
+      renderTopics();
+      await loadList();
+      show(list.find((x) => x.id === post.id) || post, true);
     } catch (e) {
-      if (e.status && e.status < 500)
-        save(
-          keep(),
-          "rooms",
-          myKeys().filter((k) => k.key !== key),
-        );
-      $("error").textContent = e.message;
-      $("post").disabled = $("back").disabled = false;
-      $("post").textContent = "다시 시도";
-    } finally {
-      pending = false;
+      if (e.status && e.status < 500) box.set("rooms", rooms().filter((k) => k.key !== key));
+      err.textContent = e.message;
+      send.disabled = back.disabled = false;
+      send.textContent = "다시 시도";
     }
   };
+  open(
+    "올리기 전에 한 번만",
+    steps(2),
+    view,
+    hits.length
+      ? h(
+          "div",
+          { className: "warn" },
+          h("b", { textContent: "다시 볼 표현 " + hits.length + "곳" }),
+          h("ul", { className: "hits" }, ...hits.map((x) => h("li", { textContent: x.label + " · " + x.from.trim() + (x.to ? " → " + x.to : " → 지움") }))),
+          h(
+            "div",
+            { className: "row" },
+            h("button", {
+              className: "ghost",
+              textContent: "한꺼번에 흐리게 바꾸기",
+              onclick: () => {
+                draft = soften(body, hits);
+                review();
+              },
+            }),
+          ),
+        )
+      : h("div", { className: "warn" }, h("b", { textContent: "찾은 표현은 없어요. 그래도 직접 한 번 더 봐 주세요." })),
+    h("p", { textContent: NOTE }),
+    h("p", { textContent: (hours ? (hours === 24 ? "24시간" : "7일") + " 공개 · 기한이 지나면 공개만 끝나요. " : "내가 지울 때까지 공개 · ") + "복사본은 회수할 수 없어요. 이 브라우저의 데이터를 지우면 직접 삭제할 수 없어요." }),
+    err,
+    h("div", { className: "row" }, back, send),
+  );
 }
-$("write").onclick = () => write();
-$("mine").onclick = async () => {
-  panel("이 브라우저의 삭제 키", "내가 켜 둔 불빛", "<p>확인하는 중…</p>");
-  const token = reader,
-    keys = myKeys();
-  let count = 0;
-  try {
-    content.replaceChildren();
-    for (let start = 0; start < keys.length; start += 30) {
-      const group = keys.slice(start, start + 30);
-      const { posts } = await api("mine", { keys: group.map((k) => k.key) });
-      if (token !== reader) return;
-      for (const p of posts) {
-        const b = el(
-          "button",
-          (expired(p)
-            ? "[공개 종료] "
-            : p.hidden
-              ? "[가려짐] "
-              : p.metoo
-                ? "✦ 불빛 도착 · "
-                : "") +
-            p.topic +
-            " · " +
-            short(p.body),
-        );
-        b.className = "choice";
-        b.onclick = () => show(p, null, group[p.index].key);
-        content.append(b);
-        count++;
-      }
+function verify() {
+  const f = (label, props) => h("label", {}, label, h("input", { autocomplete: "off", ...props }));
+  const bno = f("사업자등록번호", { inputMode: "numeric", maxLength: 12, placeholder: "숫자 10자리" }),
+    pnm = f("대표자 이름", { maxLength: 30 }),
+    sdt = f("개업일", { inputMode: "numeric", maxLength: 10, placeholder: "예: 20230315" });
+  const err = h("p", { className: "err", role: "alert" });
+  const go = h("button", { className: "primary", textContent: "확인하기" });
+  go.onclick = async () => {
+    go.disabled = true;
+    try {
+      const r = await api("verify", { b_no: bno.lastChild.value, p_nm: pnm.lastChild.value, start_dt: sdt.lastChild.value });
+      box.set("pass", r.pass);
+      badge = true;
+      toast("확인됐어요. 입력한 내용은 저장하지 않았어요.");
+      ask();
+    } catch (e) {
+      err.textContent = e.message;
+      go.disabled = false;
     }
-    if (!count)
-      content.append(el("p", "이 브라우저에서 관리할 수 있는 글이 없어요."));
+  };
+  open(
+    "사업자 확인 (선택)",
+    h("p", { textContent: "원할 때만 해요. 확인하지 않아도 똑같이 쓰고 읽을 수 있어요. 국세청에 한 번 물어본 뒤 입력한 값은 저장하지 않고, 이 기기에 30일짜리 표식만 남겨요." }),
+    h("div", { className: "fields one" }, bno, pnm, sdt),
+    h("p", { textContent: "한계: 등록 정보를 아는 사람이면 통과할 수 있어요. ‘이 글을 쓴 사람이 그 대표 본인’이라는 증명은 아니에요." }),
+    err,
+    h("div", { className: "row" }, h("button", { className: "link", textContent: "돌아가기", onclick: ask }), go),
+  );
+}
+$("#ask").onclick = ask;
+$("#mine").onclick = async () => {
+  open("내 글", h("p", { textContent: "확인하는 중…" }));
+  const keys = rooms().slice(0, 30);
+  try {
+    const { posts } = keys.length ? await api("mine", { keys: keys.map((k) => k.key) }) : { posts: [] };
+    open(
+      "내 글",
+      h("p", { textContent: "이 기기에 저장된 삭제 키로 찾은 글이에요. 내 답은 각 질문 안에서 ‘내 답’으로 보이고 거기서 지울 수 있어요." }),
+      ...(posts.length
+        ? posts.map((p) => {
+            const closed = p.hidden ? "[가려짐] " : p.expires && p.expires <= Date.now() ? "[공개 종료] " : "";
+            const row = h(
+              "div",
+              { className: "mineRow" },
+              h("button", {
+                textContent: closed + short(p.body, 60),
+                onclick: () => {
+                  if (closed) return toast("지금은 공개되지 않는 글이에요.");
+                  sheet.close();
+                  show(list.find((x) => x.id === p.id) || p);
+                },
+              }),
+              h("button", {
+                className: "link",
+                textContent: "지우기",
+                onclick: async () => {
+                  if (!confirm("이 글과 달린 답을 모두 지울까요? 되돌릴 수 없어요.")) return;
+                  try {
+                    await api("posts/" + p.id + "/delete", { key: keys[p.index].key });
+                    box.set("rooms", rooms().filter((k) => k.id !== p.id));
+                    row.remove();
+                    await loadList();
+                    if (cur?.id === p.id) show(list[0] || null);
+                  } catch (e) {
+                    toast(e.message);
+                  }
+                },
+              }),
+            );
+            return row;
+          })
+        : [h("p", { className: "empty", textContent: "이 기기에서 쓴 글이 없어요." })]),
+    );
   } catch (e) {
-    if (reader === token) content.append(el("p", e.message));
+    open("내 글", h("p", { textContent: e.message }));
   }
 };
-$("info").onclick = () =>
-  panel(
-    "새벽상가",
-    "새벽상가 이용 안내",
-    "<p>물음표가 있는 창은 오늘의 질문이에요. 다른 창은 누르면 편지가 열려요. ‘다른 글’로 넘기거나 ‘전체 글 보기’에서 단어나 #번호로 찾아보세요. 그림 속 인물은 실제 작성자나 접속 상태와 무관해요.</p><p>가입 없는 공개 게시판입니다. 글 속 단서로 작성자를 알아볼 수도 있어요. 도배와 중복 신고를 줄이기 위해 접속 주소에서 만든 임시 표식을 사용합니다.</p><p>신상 노출·비방·홍보는 신고해 주세요. 신고 세 건이 쌓이면 자동으로 가리고 운영자가 검토해요. 이 브라우저의 삭제 키로만 본인 글을 지울 수 있어요. 공용 기기에서는 다른 사람도 내 글을 볼 수 있고 삭제할 수 있어요.</p><p>공개 기간은 기본 24시간입니다. 기한이 지나도 글은 서버에 남으며 같은 브라우저의 내 글과 운영자 화면에서 확인할 수 있어요.</p><p>공유 버튼은 홈 주소만 보냅니다. 대표라서 못 한 말에서는 질문 링크만 공유할 수 있어요. 개별 글을 복사해 외부에 게시하지 말아 주세요.</p><p>글쓴이가 실제 대표인지는 확인하지 않아요. 익명을 지키기 위한 선택이에요. 원하는 분만 사업자 확인을 받을 수 있고, 그 글에는 ‘사업자 확인’ 표시가 붙어요. 확인에 쓴 번호·이름·개업일은 저장하지 않아요.</p><p>혼자 버티기 어려울 만큼 힘들 땐 자살예방 상담전화 <b>109</b>(24시간)로 전화해 주세요.</p>",
+$("#info").onclick = () =>
+  open(
+    "안내",
+    ...[
+      "가입 없는 공개 게시판이에요. 누구나 읽고, 이름 없이 묻고 답할 수 있어요.",
+      "글쓴이가 실제 대표인지는 확인하지 않아요. 익명을 지키기 위한 선택이에요. 원하는 분만 사업자 확인을 받을 수 있고, 그 글과 답에는 ‘사업자 확인’ 표시가 붙어요. 확인에 쓴 번호·이름·개업일은 저장하지 않아요.",
+      "글과 답에는 누가 썼는지 가리키는 값을 저장하지 않아요. 도배와 중복 신고를 줄이려고 접속 주소로 만든 하루짜리 임시 표식만 써요. 그래도 글 속 단서로 누군지 알아볼 수는 있으니, 올리기 전 확인 화면을 꼭 봐 주세요.",
+      "신상 노출·비방·홍보는 신고해 주세요. 신고 3건이 쌓이면 자동으로 가리고 운영자가 봐요. 전화번호·이메일·링크는 올릴 수 없어요.",
+      "내 글과 내 답은 이 브라우저에 저장된 삭제 키로만 지울 수 있어요. 브라우저 데이터를 지우면 직접 지울 수 없고, 공용 기기에서는 다른 사람도 지울 수 있어요.",
+      "공개 기간이 지나도 글은 서버에 남고, 같은 브라우저의 ‘내 글’과 운영자 화면에서 보여요. 글을 지우면 달린 답도 함께 지워져요.",
+      "혼자 버티기 어려울 만큼 힘들 때는 자살예방 상담전화 109(24시간)에 전화해 주세요.",
+    ].map((t) => h("p", { textContent: t })),
   );
-async function start() {
+$("#more").onclick = () => loadList(false).catch((e) => toast(e.message));
+
+(async function start() {
   try {
     cfg = await api("config");
-    for (const t of cfg.topics) $("topic").add(new Option(t, t));
-    await load(street);
-    const id = new URLSearchParams(location.search).get("p");
-    if (id && /^[1-9]\d*$/.test(id) && !hidden.has(Number(id))) {
+    $("#demo").hidden = !cfg.demo;
+    renderTopics();
+    await loadList();
+    const id = Number(new URLSearchParams(location.search).get("p"));
+    let first = list[0] || null;
+    if (id)
       try {
-        show((await api("posts?id=" + id)).post, null);
-      } catch (e) {
-        note(e.message);
+        first = list.find((x) => x.id === id) || (await api("posts?id=" + id)).post;
+      } catch {
+        toast("그 글은 공개가 끝났거나 지워졌어요.");
       }
-    }
-    if (!paper.open && location.hash === "#letter") campaign();
-    if (!paper.open && keep()?.getItem("draft")) {
-      panel(
-        "이전 버전의 임시 글",
-        "이 기기에 남은 초안이 있어요.",
-        '<p>작성 화면으로 가져오거나 삭제할 수 있어요. 닫으면 기존 초안이 남습니다.</p><div class="line"><button id="forget">삭제</button><button id="recover" class="action">가져오기</button></div>',
-      );
-      $("forget").onclick = () => {
-        keep().removeItem("draft");
-        dismiss();
-      };
-      $("recover").onclick = () => {
-        draft = keep().getItem("draft");
-        keep().removeItem("draft");
-        write();
-      };
-    }
+    show(first);
   } catch (e) {
-    note(e.message, start);
+    $("#q").replaceChildren(h("p", { className: "question", textContent: "불러오지 못했어요." }), h("p", { className: "empty", textContent: e.message }));
   }
-}
-function campaign() {
-  if (!cfg) return;
-  panel(
-    "새벽상가   /   대표라서 못 한 말",
-    "오늘, 마음과 다르게 한 말이 있나요?",
-    '<p>그 말을 듣는 사람이 걱정할까 봐, 뒤에 이어질 말을 삼킨 날이 있죠.</p><div id="said"></div><p>선택은 이 화면에서만 쓰고, 편지에 넣지 않아요.</p><div class="line"><button id="skip">그냥 편지 쓰기</button><button id="invite">질문만 공유 ↗</button></div><p id="shared" role="status"></p>',
-  );
-  for (const s of [
-    "괜찮습니다.",
-    "잘되고 있어요.",
-    "걱정하지 마세요.",
-    "방법을 찾고 있어요.",
-  ]) {
-    const b = el("button", "“" + s + "”");
-    b.className = "choice";
-    b.onclick = () => {
-      question = [null, "“" + s + "” 그 뒤에 어떤 말을 더 하고 싶었나요?"];
-      write();
-    };
-    $("said").append(b);
-  }
-  $("skip").onclick = () => write();
-  $("invite").onclick = () => share(true);
-}
-$("campaign").onclick = campaign;
-$("startRead").onclick = () => $("peek").click();
-$("startWrite").onclick = () => $("write").click();
-window.addEventListener("hashchange", () => {
-  if (!paper.open && location.hash === "#letter") campaign();
-});
-$("share").onclick = () => share(false);
-async function share(invite) {
-  const url = location.origin + "/" + (invite ? "#letter" : "");
-  try {
-    if (navigator.share) {
-      await navigator.share({
-        title: "새벽상가",
-        text: invite
-          ? "대표라서 못 한 말, 오늘은 어떤 말이었나요?"
-          : "오늘, 끝내 못 한 말은요? 창업자들의 익명 상가",
-        url,
-      });
-      return;
-    }
-    await navigator.clipboard.writeText(url);
-    if (invite) {
-      if ($("shared")) $("shared").textContent = "질문 링크를 복사했어요.";
-    } else toast("새벽상가 홈 주소를 복사했어요.");
-  } catch (e) {
-    if (e.name === "AbortError") return;
-    if (invite && $("shared")) {
-      const copy = el("input", "");
-      copy.readOnly = true;
-      copy.value = url;
-      copy.style.width = "100%";
-      $("shared").replaceChildren(copy);
-      copy.select();
-      return;
-    }
-    panel(
-      "새벽상가",
-      "홈 주소 공유",
-      "<p>개별 글 대신 아래 홈 주소를 공유해 주세요.</p><input readonly aria-label='새벽상가 주소' style='width:100%'>",
-    );
-    const input = content.querySelector("input");
-    input.value = url;
-    input.select();
-  }
-}
-start();
+})();
+setTimeout(() => document.documentElement.classList.add("settled"), 1500);
